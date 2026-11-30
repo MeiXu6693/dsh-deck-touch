@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- README simplified; Chinese is now the primary README.
+
 ## 0.1.0
 
 - Initial release: tab switching, page back, sidebar routing for the Deck WebShell.
