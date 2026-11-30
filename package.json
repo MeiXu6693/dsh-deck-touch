@@ -1,0 +1,48 @@
+{
+  "name": "dsh-deck-touch",
+  "version": "0.1.0",
+  "description": "DSH Deck touch navigation: swipe and back routing for the Deck WebShell",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": { "default": "./lib/index.js" },
+    "./client": { "default": "./lib/client.js" },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node test/nav.test.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "deck",
+    "webshell",
+    "navigation",
+    "swipe",
+    "android"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MeiXu6693/dsh-deck-touch.git"
+  },
+  "homepage": "https://github.com/MeiXu6693/dsh-deck-touch#readme",
+  "bugs": {
+    "url": "https://github.com/MeiXu6693/dsh-deck-touch/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "MeiXu6693"
+}
