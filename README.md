@@ -1,76 +1,33 @@
+[English](README.en.md) | 简体中文
+
 # dsh-deck-touch
 
-DSH client plugin that gives the **Deck WebShell** its swipe and system-back
-navigation routing.
+DSH Deck WebShell 的触摸导航插件。原生只识别横向滑动，切 tab、返回还是开侧栏由它决定；
+对外安装 `window.DeckShellNav`（契约 v1）。
 
-The Android host only detects a horizontal gesture. This plugin decides what the
-gesture means: switch a tab, go back, or open a sidebar. It is loaded by the DSH
-web profile and installs `window.DeckShellNav` (contract v1), which the native
-`EdgeGestureHost` calls on every accepted swipe and on the system back button.
+## 行为
 
-## Behavior
+| 输入 | 动作 |
+| --- | --- |
+| 右滑 | 左边一个 tab → 页面返回 → 左侧栏 |
+| 左滑 | 右边一个 tab → 右侧栏 |
+| 返回键（设置页） | 关闭设置，不退出 App |
+| 返回键（其它页） | 页面返回 → 关闭侧栏 |
 
-| Input | Priority 1 | Priority 2 | Priority 3 |
-| --- | --- | --- | --- |
-| Swipe right | Previous visible tab (left) | Page back control | `DeckShell.openLeftSidebar()` |
-| Swipe left | Next visible tab (right) | `DeckShell.openRightSidebar()` | — |
-| Back, settings open | Settings sub-page back | Settings close button / Escape | `handled` (never backgrounds the app) |
-| Back, elsewhere | Page back control | `DeckShell.back()` (close sidebar) | `none` |
+设置页是隔离的：只切设置自己的 nav，滑到两端就停；不会打开侧栏，也不会动背后的页面。
 
-**Settings exception.** While the settings dialog (`[data-shortcut-modal="settings"]`) is
-open, only its `nav` is used. Swiping at either end is a no-op; the plugin never opens
-a sidebar or switches the background page's tabs. Back closes the settings dialog
-instead of leaving the app.
-
-Returns from `swipe()` / `back()` are one of `handled`, `none`, or `error`.
-
-## Requirements
-
-- DSH with client plugin support (`dsh.client.platform = "web"`).
-- Deck WebShell (Android) exposing the `window.DeckShellNav` contract v1.
-- `window.DeckShell` from `deck-shell.js` for the sidebar fallback. Without it,
-  tab switching and back still work; sidebar steps return `none`.
-
-## Install
-
-Bundled in the Deck APK by default. To add it to an existing DSH web profile:
-
-```sh
-dsh plugin --profile web add dsh-deck-touch
-```
-
-Or add the package to the profile and a loader row:
-
-```yaml
-- id: dsh-deck-touch
-  name: dsh-deck-touch
-```
-
-Restart DSH / reopen the WebShell afterwards.
-
-## Contract
+## 契约
 
 ```js
-window.DeckShellNav = {
-  version: "1",
-  ready: true,
-  swipe(direction), // "right" | "left"
-  back()
-}
+window.DeckShellNav = { version: "1", ready: true, swipe(direction), back() }
 ```
 
-The native host only reads `version`, `ready`, `swipe`, and `back`. The plugin is
-installed as soon as the module loads so the native early probe can find it.
+`swipe()` 和 `back()` 只返回 `handled`、`none` 或 `error`。
 
-## Development
+## 开发
 
 ```sh
 npm test
 ```
-
-The test runs the plugin in a `node:vm` sandbox with a fake DOM (21 cases) and
-covers tab order, back priority, and the settings-dialog rules.
-
-## License
 
 Apache-2.0
