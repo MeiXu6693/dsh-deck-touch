@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- README rewritten in plain language (no implementation details).
+
 ## 0.1.1
 
 - README simplified; Chinese is now the primary README.
