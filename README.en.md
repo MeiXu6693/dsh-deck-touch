@@ -2,29 +2,23 @@ English | [简体中文](README.md)
 
 # dsh-deck-touch
 
-Swipe and system-back navigation for the DSH Deck WebShell. The Android host only
-detects a horizontal gesture; this plugin decides whether it switches a tab, goes
-back, or opens a sidebar, and exposes `window.DeckShellNav` (contract v1).
+Makes swiping and the system Back button feel right in DSH Deck.
 
-## Behavior
+## What it does
 
-| Input | Action |
-| --- | --- |
-| Swipe right | Previous (left) tab → page back → left sidebar |
-| Swipe left | Next (right) tab → right sidebar |
-| Back, settings open | Close settings; never leaves the app |
-| Back, elsewhere | Page back → close sidebar |
+- Swipe left or right in DSH to move between pages or open the sidebars.
+- In Settings, swipes only move between settings sections and stop at the ends;
+  they never open a sidebar by accident.
+- Back in Settings closes Settings and returns to the conversation instead of
+  leaving the app.
+- Back anywhere else goes to the previous page, then closes a sidebar.
 
-Settings is isolated: swipes only move through its nav and stop at either end;
-they never open a sidebar or touch the page behind it.
+It only decides what happens after a swipe or Back; it does not change DSH itself.
 
-## Contract
+## Install
 
-```js
-window.DeckShellNav = { version: "1", ready: true, swipe(direction), back() }
-```
-
-`swipe()` and `back()` return `handled`, `none`, or `error`.
+Included in Deck; no separate install needed. Other DSH setups can use it as a
+web client plugin.
 
 ## Development
 
