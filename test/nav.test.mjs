@@ -133,6 +133,23 @@ function setup(options = {}) {
       className: spec.className ?? '',
     }))
   }
+  if (options.openSidebarDrawer) {
+    state.sidebarToggle = button({ label: '收起侧边栏' })
+    state.sidebarDrawer = {
+      offsetParent: {},
+      parentElement: body,
+      getAttribute(name) {
+        if (name === 'data-shortcut-modal') return 'sidebar'
+        if (name === 'aria-label') return '导航'
+        return null
+      },
+      hasAttribute(name) { return this.getAttribute(name) !== null },
+      contains() { return false },
+      getBoundingClientRect() { return { width: 300, height: 600 } },
+      querySelector() { return null },
+      querySelectorAll() { return [state.sidebarToggle] },
+    }
+  }
   if (options.settingsPrompt) {
     state.promptClose = button({ label: '关闭' })
     state.settingsPrompt = {
@@ -149,7 +166,9 @@ function setup(options = {}) {
     querySelectorAll(selector) {
       if (selector.includes('tablist')) return state.tablists
       if (selector.includes('data-page-back')) return state.backs
-      if (selector.includes('aria-modal')) return state.settingsPrompt ? [state.settings, state.settingsPrompt] : []
+      if (selector.includes('aria-modal')) {
+        return [state.sidebarDrawer, state.settings, state.settingsPrompt].filter(Boolean)
+      }
       if (selector.includes('data-shortcut-modal') || selector.includes('role="dialog"')) {
         return state.settings ? [state.settings] : []
       }
@@ -337,9 +356,24 @@ test('设置页系统返回点关闭按钮，不退回桌面', () => {
   assert.equal(shellBack, 0)
 })
 
+test('从移动端侧栏打开设置后，可双向滑动切换分区并返回', () => {
+  const deck = button({ label: 'Deck 设置', current: true })
+  const general = button({ label: '通用设置' })
+  const { nav, state } = setup({ settings: [deck, general], settingsClose: [{}], openSidebarDrawer: true })
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(general.clicks, 1)
+  deck.current = false
+  general.current = true
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(deck.clicks, 1)
+  assert.equal(nav.back(), 'handled')
+  assert.equal(state.settingsClose[0].clicks, 1)
+  assert.equal(state.sidebarToggle.clicks, 0)
+})
+
 test('设置确认弹窗打开时拦住分区滑动，返回只关弹窗', () => {
   const buttons = [button({ label: 'Deck 设置', current: true }), button({ label: '通用设置' })]
-  const { nav, state } = setup({ settings: buttons, settingsClose: [{}], settingsPrompt: true })
+  const { nav, state } = setup({ settings: buttons, settingsClose: [{}], settingsPrompt: true, openSidebarDrawer: true })
   assert.equal(nav.swipe('left'), 'none')
   assert.equal(buttons[1].clicks, 0)
   assert.equal(nav.back(), 'handled')
