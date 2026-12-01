@@ -1,6 +1,6 @@
 {
   "name": "dsh-deck-touch",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "DSH Deck touch navigation: swipe/back routing for the Deck WebShell",
   "type": "module",
   "main": "lib/index.js",
@@ -11,7 +11,8 @@
     "./client": {
       "default": "./lib/client.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "dsh": {
     "client": {
@@ -31,7 +32,8 @@
     "LICENSE",
     "package.json",
     "cordis.patch.yml",
-    "NOTICE"
+    "NOTICE",
+    "locale"
   ],
   "scripts": {
     "test": "node test/nav.test.mjs"
