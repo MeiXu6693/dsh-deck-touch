@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
+const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+
 const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
 function button(options = {}) {
@@ -131,12 +133,23 @@ function setup(options = {}) {
       className: spec.className ?? '',
     }))
   }
+  if (options.settingsPrompt) {
+    state.promptClose = button({ label: '关闭' })
+    state.settingsPrompt = {
+      offsetParent: {},
+      contains() { return false },
+      getBoundingClientRect() { return { width: 100, height: 60 } },
+      querySelector() { return null },
+      querySelectorAll() { return [state.promptClose] },
+    }
+  }
   const document = {
     body,
     dispatchEvent() { state.escapes += 1 },
     querySelectorAll(selector) {
       if (selector.includes('tablist')) return state.tablists
       if (selector.includes('data-page-back')) return state.backs
+      if (selector.includes('aria-modal')) return state.settingsPrompt ? [state.settings, state.settingsPrompt] : []
       if (selector.includes('data-shortcut-modal') || selector.includes('role="dialog"')) {
         return state.settings ? [state.settings] : []
       }
@@ -324,6 +337,16 @@ test('设置页系统返回点关闭按钮，不退回桌面', () => {
   assert.equal(shellBack, 0)
 })
 
+test('设置确认弹窗打开时拦住分区滑动，返回只关弹窗', () => {
+  const buttons = [button({ label: 'Deck 设置', current: true }), button({ label: '通用设置' })]
+  const { nav, state } = setup({ settings: buttons, settingsClose: [{}], settingsPrompt: true })
+  assert.equal(nav.swipe('left'), 'none')
+  assert.equal(buttons[1].clicks, 0)
+  assert.equal(nav.back(), 'handled')
+  assert.equal(state.promptClose.clicks, 1)
+  assert.equal(state.settingsClose[0].clicks, 0)
+})
+
 test('设置页返回不会把 feedback 卡片当关闭按钮', () => {
   const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
   const { nav, state } = setup({
@@ -423,7 +446,7 @@ test('DeckShellNav 冻结且不可枚举', () => {
 test('DeckDeckTouch 诊断标记可读', () => {
   const { window } = setup()
   assert.equal(window.DeckDeckTouch.plugin, 'dsh-deck-touch')
-  assert.equal(window.DeckDeckTouch.version, '0.1.1')
+  assert.equal(window.DeckDeckTouch.version, manifest.version)
   assert.equal(window.DeckDeckTouch.contract, '1')
 })
 
