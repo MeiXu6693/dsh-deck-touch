@@ -1,6 +1,6 @@
 {
   "name": "dsh-deck-touch",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "description": "DSH Deck touch navigation: swipe/back routing for the Deck WebShell",
   "type": "module",
   "main": "lib/index.js",
@@ -36,7 +36,7 @@
     "locale"
   ],
   "scripts": {
-    "test": "node test/nav.test.mjs"
+    "test": "node test/nav.test.mjs && node test/package.test.mjs && node test/adapters.test.mjs"
   },
   "keywords": [
     "dsh",
