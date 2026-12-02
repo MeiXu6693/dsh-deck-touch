@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Android WebView（UA 含 `; wv)`）里不再自持手势：宿主壳通常有自己的手势/返回实现，避免两边同时接一次滑动。
+- 识别 dsh-mobile-apk 一类壳的旧返回契约（`window.__dshBack` / `__dshBackDepth`），见到就让路。
+- 新增 `tabs` 配置（默认 true）：设 false 可关掉“滑动切 tab”，只保留页面返回/侧栏行为。
+- 新增对应单测。
+
 ## 0.2.0
 
 - 不再只等宿主调用：新增 hostBack / history / gestures 三个输入适配器，装到任意 DSH 网页壳都能生效。

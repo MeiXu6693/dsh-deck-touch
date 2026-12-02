@@ -54,6 +54,7 @@ Deck 与其它 DSH 壳（走 npm）：
 - dsh-mobile-apk 自带抽屉手势，插件会让路，只接管返回键；设置弹窗内的拖动仍由它处理。
 - 桌面浏览器的双指手势是浏览器前进/后退，默认不接管；需要时设 gestures: true 用鼠标拖动。
 - 浏览器返回键拦截（browserBack: 'trap'）默认关闭，开启后会吞掉一次返回并关闭当前层。
+- Android WebView 壳（UA 含 `wv`）里插件会把手势让给宿主，自己只提供 `DeckShellNav`/`__deckTouch` 接口；需要时可以设 `tabs: false` 或 `gestures: true`。
 
 
 ## 发版

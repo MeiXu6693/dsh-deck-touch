@@ -88,10 +88,12 @@ function boot(options = {}) {
     history: options.history ?? { state: null, pushed: [], pushState(state) { this.pushed.push(state) } },
   }
   if (options.touch !== false) window.ontouchstart = null
+  if (options.legacyBack) window.__dshBack = options.legacyBack
   if (options.hostBack) window.__dshNavigationBack = options.hostBack
   if (options.deckShellPort) window.__DECK_SHELL_PORT__ = String(options.deckShellPort)
   if (options.config) window.__deckTouchConfig = options.config
-  const sandbox = { window, document, Object, Array, JSON, Math, String, console }
+  const userAgent = options.userAgent ?? 'Mozilla/5.0 (Linux; Android 16; Pixel) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'
+  const sandbox = { window, document, navigator: { userAgent }, Object, Array, JSON, Math, String, console }
   vm.runInNewContext(source, sandbox, { filename: 'dsh-deck-touch/lib/client.js' })
   const api = window.__module.factory(() => ({}))
   return {
@@ -252,6 +254,27 @@ test('DeckShellNav 暴露 capabilities 与 __deckTouch', () => {
   assert.equal(env.window.__deckTouch.plugin, 'dsh-deck-touch')
   assert.equal(typeof env.window.__deckTouch.dispose, 'function')
   assert.equal(env.window.__deckTouch.config.gestures, 'auto')
+})
+
+test('Android WebView UA 下不抢手势', () => {
+  const env = boot({
+    tabs: [element(), element({ selected: true })],
+    userAgent: 'Mozilla/5.0 (Linux; Android 16; 2312DRA50C Build/BP2A) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36; wv)',
+  })
+  assert.equal(env.listeners.has('doc:touchstart'), false)
+})
+
+test('旧版 __dshBack 契约存在时不抢手势', () => {
+  const env = boot({ tabs: [element(), element({ selected: true })], legacyBack: () => true })
+  assert.equal(env.listeners.has('doc:touchstart'), false)
+})
+
+test('tabs:false 时滑动不切筛选 tab', () => {
+  const left = element()
+  const right = element({ selected: true })
+  const env = boot({ tabs: [left, right], config: { tabs: false } })
+  gesture(env, element(), 100, 180)
+  assert.equal(left.clicks, 0)
 })
 
 const failed = results.filter(row => !row.ok)

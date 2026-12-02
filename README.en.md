@@ -54,6 +54,7 @@ You can also disable self-managed gestures with data-deck-touch-gestures="off" o
 - dsh-mobile-apk keeps its own drawer gestures; the plugin steps aside and only wraps Back. Drags inside its settings sheet are still handled by that shell.
 - Trackpad two-finger swipes in desktop browsers are browser back/forward; not taken over by default. Set gestures: true to use mouse drags.
 - Browser back interception (browserBack: 'trap') is off by default; when enabled it consumes one back and closes the current layer.
+- Inside Android WebViews (UA containing `wv`) the plugin leaves gestures to the host shell and only exposes `DeckShellNav`/`__deckTouch`; use `tabs: false` or `gestures: true` to override.
 
 ## Release
 
