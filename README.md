@@ -55,6 +55,20 @@ Deck 与其它 DSH 壳（走 npm）：
 - 桌面浏览器的双指手势是浏览器前进/后退，默认不接管；需要时设 gestures: true 用鼠标拖动。
 - 浏览器返回键拦截（browserBack: 'trap'）默认关闭，开启后会吞掉一次返回并关闭当前层。
 
+
+## 发版
+
+    npm version patch   # 或 minor / major，改 package.json 并打 tag
+    git push origin main --follow-tags
+
+推 tag 后 GitHub Actions 会跑测试、校验 tag 与 package.json 一致、发布 npm（带 provenance），并创建 GitHub Release。
+
+npm 账号开启 staged publishing 时，版本先进暂存队列，需要 2FA 批准：
+
+    npm stage list
+    npm stage approve <stage-id>
+
+在 npm 包设置里关掉 staged publishing 后即可全自动上线；npm 正在移除用绕过 2FA 的令牌直接发布的做法，推荐用 Trusted Publisher（OIDC），本仓库的 workflow 已按该方式配置。
 ## 开发
 
     npm test

@@ -55,8 +55,21 @@ You can also disable self-managed gestures with data-deck-touch-gestures="off" o
 - Trackpad two-finger swipes in desktop browsers are browser back/forward; not taken over by default. Set gestures: true to use mouse drags.
 - Browser back interception (browserBack: 'trap') is off by default; when enabled it consumes one back and closes the current layer.
 
-## Development
+## Release
 
+    npm version patch   # or minor / major; bumps package.json and creates the tag
+    git push origin main --follow-tags
+
+Pushing the tag runs tests, checks that the tag matches package.json, publishes to npm with provenance, and creates a GitHub release.
+
+With npm staged publishing enabled, the version waits in the stage queue for a 2FA approval:
+
+    npm stage list
+    npm stage approve <stage-id>
+
+Turn staged publishing off for the package to publish directly; npm is removing 2FA-bypass tokens for direct publishing, so this repo uses a Trusted Publisher (OIDC) setup.
+
+## Development
     npm test
 
 Apache-2.0
