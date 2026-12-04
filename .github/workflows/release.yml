@@ -22,6 +22,7 @@ jobs:
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
+      - run: npm install --global npm@11
       - name: Check tag matches package.json
         run: |
           node -e "const v=require('./package.json').version;const t=process.env.GITHUB_REF_NAME.replace(/^v/,'');if(v!==t){console.error('tag v'+t+' does not match package.json '+v);process.exit(1)}"
