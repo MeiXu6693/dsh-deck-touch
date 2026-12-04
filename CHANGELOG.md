@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- 无功能变更：改由 npm 11 + OIDC Trusted Publisher 自动发布，补齐 provenance 与 GitHub Release。
+
 ## 0.2.1
 
 - Android WebView（UA 含 `; wv)`）里不再自持手势：宿主壳通常有自己的手势/返回实现，避免两边同时接一次滑动。
