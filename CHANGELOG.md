@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- 无功能变更：随 DSH Deck 组合包重新发布一次，保持三个插件版本同步。
+
 ## 0.2.2
 
 - 无功能变更：改由 npm 11 + OIDC Trusted Publisher 自动发布，补齐 provenance 与 GitHub Release。
