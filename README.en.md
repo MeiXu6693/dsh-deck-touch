@@ -1,16 +1,29 @@
-English | [简体中文](README.md)
+[简体中文](README.md) | English
 
 # dsh-deck-touch
 
-Page-aware swipe and Back handling for DSH. Works anywhere DSH runs: Deck, other Android shells, and DSH in a browser.
+Makes left/right swipes and the system back button follow the page hierarchy in DSH. Works on any DSH: Deck, other Android shells, and DSH in a browser.
 
 ## What it does
 
-- Swipe left or right to move between pages or settings sections; it stops at the ends and never opens a sidebar by accident.
-- Back closes Settings first, then walks pages back instead of leaving the app.
-- When the host has no gesture handling (for example a browser), the plugin takes over touch swipes itself.
+- Swipe: switch pages, switch settings sections; at the end of a tab strip, a right swipe opens the left sidebar and a left swipe opens the right panel. When either sidebar is already open, a swipe closes it first.
+- Back: closes the settings dialog, popups and the drawer first, then the right panel, page back and the left sidebar, and only then leaves.
+- In a browser with nothing left to close, the first back shows “Press back again to leave”; a second back uses the browser's native back.
+- Where the host has no gestures (a browser), the plugin handles touch swipes itself.
 
-It only decides what happens after a swipe or Back; it does not change DSH itself.
+It only decides what a swipe or a back press does; it does not change DSH itself.
+
+## Built on DSH native mechanisms
+
+| Action | Mechanism |
+|---|---|
+| Left sidebar | `ctx.layout.toggleSidebar()` (state from AppFrame's `data-sidebar-collapsed`) |
+| Right panel | `ctx.sidebarRight.toggleExpanded()` / `isExpanded()` |
+| Settings, dialogs, drawer, menus | primitives `closeTopModal()` (the `useModalLayer` stack) |
+| Back hint | primitives `<Toast>` registered into the `shell.overlay` slot |
+| Browser back | History API sentinel + `popstate` |
+
+When a native service or dependency is unavailable the plugin calls `console.error` and records the failure in `window.__deckTouch.errors` (last 10); it never silently switches to another mechanism.
 
 ## Install
 
@@ -22,55 +35,69 @@ DSH web in a browser (web profile):
 
     dsh plugin --profile web add dsh-deck-touch
 
-Reload the page afterwards. Deck only needs the 0.2.0 upgrade; no host changes.
+Restart DSH after installing (updating an installed plugin needs a restart), then reload the page.
 
 ## Compatibility
 
-| Environment | Swipe | Back |
+| Environment | Swipe tabs / sections | System back |
 |---|---|---|
-| Deck | Native gestures call the plugin | Native Back calls the plugin |
-| dsh-mobile-apk and similar shells | Left to their own drawer gestures | Wraps their page back contract |
-| Browser (touch devices) | Plugin handles touch swipes | Off by default, opt-in |
-| Other shells with their own gestures | Steps aside | Wraps a page back contract when present |
+| Deck | native gesture calls the plugin | native back calls the plugin |
+| dsh-mobile-apk / similar shells | yields to their drawer gesture | takes over their page-back contract |
+| Browser (touch) | plugin handles swipes itself | taken over by default (history sentinel + toast) |
+| Other shells with gestures | yields automatically | takes over when a page-back contract exists |
 
 ## Configuration
 
-Set this before the page loads (host injection script or plugin init):
+Set before the page loads (host-injected script or plugin init):
 
     window.__deckTouchConfig = {
-      gestures: 'auto',   // 'auto' | true | false
-      back: true,         // wrap the host __dshNavigationBack
-      browserBack: 'off', // 'off' | 'trap'
-      selectors: {        // override when upstream DOM changes
+      gestures: 'auto',    // 'auto' | true | false
+      back: true,          // wrap the host's __dshNavigationBack
+      browserBack: 'auto', // 'auto' | 'off' | 'trap'
+      backToast: '',       // override the “press back again” text
+      selectors: {
         tabs: '[role="tablist"]',
         settings: '[data-shortcut-modal="settings"]',
       },
     }
 
-You can also disable self-managed gestures with data-deck-touch-gestures="off" on <html>.
+- `browserBack: 'auto'`: does not take over when `__dshNavigationBack` / `DeckShell` is present; takes over in a plain browser.
+- `browserBack: 'off'`: never take over browser back.
+- `browserBack: 'trap'`: always take over.
+- `<html data-deck-touch-gestures="off">` turns the plugin's own gestures off.
 
-## Known limits
+## Tab convention
 
-- dsh-mobile-apk keeps its own drawer gestures; the plugin steps aside and only wraps Back. Drags inside its settings sheet are still handled by that shell.
-- Trackpad two-finger swipes in desktop browsers are browser back/forward; not taken over by default. Set gestures: true to use mouse drags.
-- Browser back interception (browserBack: 'trap') is off by default; when enabled it consumes one back and closes the current layer.
-- Inside Android WebViews (UA containing `wv`) the plugin leaves gestures to the host shell and only exposes `DeckShellNav`/`__deckTouch`; use `tabs: false` or `gestures: true` to override.
+The plugin switches standard ARIA tabs only: a `role="tablist"` container with `role="tab"` children carrying `aria-selected` (the settings `nav` buttons are the one exception).
+Custom tab strips without that semantic (for example a `nav` of plain buttons with only `aria-pressed`) are neither guessed at nor backed up: a swipe there falls through to the sidebar rules. To get swiping, give the page ARIA tab semantics.
+
+## Known limitations
+
+- Taking over browser back adds one history entry; at the root page the first back only shows the toast.
+- Desktop trackpad two-finger swipes are the browser's back/forward; not taken over by default. Set `gestures: true` for mouse drags.
+- In an Android WebView shell (UA contains `wv`) the plugin yields gestures to the host and only exposes `DeckShellNav`/`__deckTouch`; set `tabs: false` or `gestures: true` when needed.
+- Page-level back (plugin detail, settings sub-pages) uses the page's own back control; DSH has no page-back service.
+
+## Debugging
+
+    window.__deckTouch.version      // '0.2.4'
+    window.__deckTouch.capabilities // layout / sidebarRight / toast / browserBack
+    window.__deckTouch.errors       // recent errors (max 10)
 
 ## Release
 
-    npm version patch   # or minor / major; bumps package.json and creates the tag
+    npm version patch   # or minor / major; updates package.json and tags
     git push origin main --follow-tags
 
-Pushing the tag runs tests, checks that the tag matches package.json, publishes to npm with provenance, and creates a GitHub release.
+The tag runs tests in GitHub Actions, checks the tag matches package.json, publishes to npm with provenance, and creates a GitHub Release.
 
-With npm staged publishing enabled, the version waits in the stage queue for a 2FA approval:
+With staged publishing enabled, approve the staged version:
 
     npm stage list
     npm stage approve <stage-id>
 
-Turn staged publishing off for the package to publish directly; npm is removing 2FA-bypass tokens for direct publishing, so this repo uses a Trusted Publisher (OIDC) setup.
-
 ## Development
+
     npm test
 
 Apache-2.0

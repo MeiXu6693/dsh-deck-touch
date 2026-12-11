@@ -1,6 +1,6 @@
 {
   "name": "dsh-deck-touch",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "DSH Deck touch navigation: swipe/back routing for the Deck WebShell",
   "type": "module",
   "main": "lib/index.js",
@@ -17,7 +17,10 @@
   "dsh": {
     "client": {
       "platform": "web",
-      "inject": []
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
     },
     "bundle": {
       "patch": "./cordis.patch.yml"

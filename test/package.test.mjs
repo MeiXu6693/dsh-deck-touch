@@ -9,6 +9,9 @@ const exists = async (relative) => access(new URL('../' + relative, import.meta.
 assert.equal(manifest.name, 'dsh-deck-touch')
 assert.match(manifest.version, /^\d+\.\d+\.\d+$/)
 assert.equal(manifest.dsh.client.platform, 'web')
+for (const dependency of ['@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-ui-renderer']) {
+  assert.ok(manifest.dsh.client.inject.includes(dependency), 'dsh.client.inject 缺少 ' + dependency)
+}
 assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
 assert.equal(manifest.exports['./client'].default, './lib/client.js')
 
@@ -24,6 +27,9 @@ for (const file of [
 ]) {
   await exists(file)
 }
+
+const clientSource = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+assert.ok(clientSource.includes("PLUGIN_VERSION = '" + manifest.version + "'"), 'client.js 的 PLUGIN_VERSION 与 package.json 不一致')
 
 for (const file of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml', 'README.md', 'locale']) {
   assert.ok(manifest.files.includes(file), 'files 缺少 ' + file)

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.4
+
+- 侧栏已打开时，横向滑动优先收起该侧栏；两侧都关着时右滑开左栏、左滑开右侧面板。
+- 文档补充标签页约定：只切标准 ARIA 标签页，非标准写法不猜测、不做兜底。
+- 浏览器/任意 DSH 壳改用 DSH 原生机制，删除 DOM 点击与文案猜测兜底：
+  - 左栏：`ctx.layout.toggleSidebar()`，状态读 AppFrame 发布的 `data-sidebar-collapsed`。
+  - 右侧面板：`ctx.sidebarRight.toggleExpanded()` / `isExpanded()`。
+  - 设置、确认框、抽屉、菜单：primitives `closeTopModal()`（`useModalLayer` 的模态层栈）。
+  - 返回提示：primitives `<Toast>`，注册在 `shell.overlay` 插槽；根页面第一次返回提示「再次点击返回上一页」。
+  - 浏览器返回默认接管（`browserBack: 'auto'`）：有宿主返回契约/DeckShell 时不接管。
+  - 原生服务或依赖不可用：`console.error` + `window.__deckTouch.errors`，不再静默换实现。
+- `dsh.client.inject` 增加 UI primitives 与 renderer 依赖。
+
 ## 0.2.3
 
 - 无功能变更：随 DSH Deck 组合包重新发布一次，保持三个插件版本同步。

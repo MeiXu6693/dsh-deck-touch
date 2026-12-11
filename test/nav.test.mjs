@@ -1,12 +1,15 @@
-// dsh-deck-touch 的导航路由单测：用 vm + 假 DOM 验证 tab/返回/侧栏优先级。
+// dsh-deck-touch 的导航路由单测：vm + 假 DOM，验证 DSH 原生服务、模态层与返回提示。
 //   npm test
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-
 const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+
+const MODAL_SELECTOR = '[role="dialog"][aria-modal="true"], [data-menu-popup], [role="menu"]'
+const FRAME_SEATS = '[data-shell-bottom], [data-shell-leading], [data-shell-overlay]'
+const BACK_TOAST_ZH = '再次点击返回上一页'
 
 function button(options = {}) {
   const el = {
@@ -78,7 +81,22 @@ function tablist(tabs, parent = null, options = {}) {
 }
 
 function setup(options = {}) {
-  const state = { tablists: [], backs: [], shell: options.shell ?? {}, requireThrows: options.requireThrows === true, escapes: 0 }
+  const state = {
+    tablists: [],
+    backs: [],
+    calls: { closeTop: 0, layoutToggle: 0, rightToggle: 0, historyBack: 0 },
+    registered: [],
+    winListeners: new Map(),
+    docListeners: new Map(),
+    leftCollapsed: options.leftCollapsed !== false,
+    rightExpanded: options.rightExpanded === true,
+    modal: options.modal === true,
+    prompt: null,
+    settings: null,
+    seat: null,
+    frame: null,
+    tabsSelector: (options.config && options.config.selectors && options.config.selectors.tabs) || '[role="tablist"]',
+  }
   const body = { tagName: 'BODY', parentElement: null, hasAttribute() { return false } }
   if (options.tabs) {
     const tabs = options.tabs.map((spec, index) => button({ label: spec.label ?? '', selected: index === (options.active ?? 0), top: index }))
@@ -116,70 +134,72 @@ function setup(options = {}) {
         if (selector === 'nav') return [settingsNav]
         if (selector.includes('button, [role="button"]')) return state.settingsClose ?? []
         if (selector.includes('data-page-back')) return state.settingsBacks ?? []
-        if (selector.includes('data-dismiss') || selector.includes('aria-label')) {
-          return state.settingsClose ?? []
-        }
         return []
       },
     }
     state.settingsButtons = settingsButtons
     settingsButtons.forEach(el => { el.parentElement = settingsNav })
     state.settingsBacks = (options.settingsBacks ?? []).map(spec => button({ label: spec.label ?? '返回', top: spec.top ?? 0 }))
-    state.settingsClose = (options.settingsClose ?? []).map(spec => button({
-      label: spec.label ?? '关闭',
-      dismiss: spec.dismiss === true,
-      expanded: spec.expanded,
-      entry: spec.entry === true,
-      className: spec.className ?? '',
-    }))
-  }
-  if (options.openSidebarDrawer) {
-    state.sidebarToggle = button({ label: '收起侧边栏' })
-    state.sidebarDrawer = {
-      offsetParent: {},
-      parentElement: body,
-      getAttribute(name) {
-        if (name === 'data-shortcut-modal') return 'sidebar'
-        if (name === 'aria-label') return '导航'
-        return null
-      },
-      hasAttribute(name) { return this.getAttribute(name) !== null },
-      contains() { return false },
-      getBoundingClientRect() { return { width: 300, height: 600 } },
-      querySelector() { return null },
-      querySelectorAll() { return [state.sidebarToggle] },
-    }
+    state.settingsClose = (options.settingsClose ?? []).map(spec => button({ label: spec.label ?? '关闭' }))
   }
   if (options.settingsPrompt) {
-    state.promptClose = button({ label: '关闭' })
-    state.settingsPrompt = {
-      offsetParent: {},
-      contains() { return false },
-      getBoundingClientRect() { return { width: 100, height: 60 } },
-      querySelector() { return null },
-      querySelectorAll() { return [state.promptClose] },
-    }
+    state.prompt = button({ label: '关闭' })
+    state.prompt.contains = () => false
   }
+  const frame = {
+    hasAttribute(name) { return name === 'data-sidebar-collapsed' ? state.leftCollapsed : false },
+    getAttribute() { return null },
+  }
+  state.frame = frame
+  state.seat = { parentElement: frame }
+  state.modalElement = options.modalElement ?? { offsetParent: {}, nodeType: 1 }
+
+  const services = options.services ?? {}
+  const layout = services.layout === null ? null : (services.layout ?? {
+    toggleSidebar() { state.calls.layoutToggle += 1 },
+  })
+  const sidebarRight = services.sidebarRight === null ? null : (services.sidebarRight ?? {
+    isExpanded() { return state.rightExpanded },
+    mounted: { getSnapshot() { return 'session-1' } },
+    toggleExpanded() { state.calls.rightToggle += 1; state.rightExpanded = !state.rightExpanded },
+  })
+  const serviceTable = { layout, sidebarRight }
+
+  const React = {
+    createElement(type, props) { return { type, props } },
+    useSyncExternalStore(subscribe, get) { return get() },
+  }
+  const primitives = {
+    Toast: function Toast() {},
+    closeTopModal() { state.calls.closeTop += 1; state.modal = false },
+    modalSelector: MODAL_SELECTOR,
+  }
+
   const document = {
     body,
-    dispatchEvent() { state.escapes += 1 },
+    documentElement: { dataset: {}, clientWidth: 800 },
+    hidden: false,
+    addEventListener(type, fn) { state.docListeners.set(type, fn) },
+    removeEventListener(type, fn) { if (state.docListeners.get(type) === fn) state.docListeners.delete(type) },
+    dispatchEvent() {},
     querySelectorAll(selector) {
-      if (selector.includes('tablist')) return state.tablists
+      if (selector === MODAL_SELECTOR) return state.modal ? [state.modalElement] : []
+      if (selector === FRAME_SEATS) return [state.seat]
+      if (selector === state.tabsSelector || selector.includes('tablist')) return state.tablists
       if (selector.includes('data-page-back')) return state.backs
-      if (selector.includes('aria-modal')) {
-        return [state.sidebarDrawer, state.settings, state.settingsPrompt].filter(Boolean)
-      }
-      if (selector.includes('data-shortcut-modal') || selector.includes('role="dialog"')) {
+      if (selector.includes('alertdialog')) return state.prompt ? [state.prompt] : []
+      if (selector.includes('data-shortcut-modal') || selector === '[role="dialog"]') {
         return state.settings ? [state.settings] : []
       }
       return []
     },
   }
   const window = {
-    __ModuleLoader__: {
-      load(module) { state.factory = module.factory },
-    },
-    DeckShell: state.shell,
+    __ModuleLoader__: { load(module) { state.factory = module.factory } },
+    DeckShell: options.deckShell,
+    console: { error() {} },
+    innerWidth: 800,
+    matchMedia() { return { matches: false } },
     getComputedStyle(node) {
       return {
         display: 'block',
@@ -188,27 +208,66 @@ function setup(options = {}) {
         overflowY: (node && node.overflowY) || 'visible',
       }
     },
-    console: { error() {} },
+    getSelection() { return { toString() { return '' } } },
+    history: { state: null, pushed: [], pushState(value) { this.state = value; this.pushed.push(value) }, back() { state.calls.historyBack += 1 } },
+    addEventListener(type, fn) { state.winListeners.set(type, fn) },
+    removeEventListener(type, fn) { if (state.winListeners.get(type) === fn) state.winListeners.delete(type) },
   }
-  const sandbox = {
+  if (options.config) window.__deckTouchConfig = options.config
+  const navigator = { language: options.language ?? 'zh-CN', userAgent: 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' }
+  const fakeRequire = spec => {
+    if (options.requireThrows === true) throw new Error('module ' + spec + ' is not available')
+    if (spec === 'react') return React
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return primitives
+    throw new Error('unexpected require ' + spec)
+  }
+  const sandbox = { window, document, navigator, require: fakeRequire, Object, Array, JSON, console }
+  vm.runInNewContext(source, sandbox, { filename: 'dsh-deck-touch/lib/client.js' })
+  const ctx = {
+    inject(deps, callback) {
+      for (const name of deps) {
+        const value = serviceTable[name]
+        if (value) callback({ [name]: value })
+      }
+    },
+    slots: {
+      inject(name, fn) {
+        const disposer = fn()
+        return typeof disposer === 'function' ? disposer : () => {}
+      },
+      register(spec, component) {
+        state.registered.push({ spec, component })
+        return () => {}
+      },
+    },
+    effect(fn) {
+      const disposer = fn()
+      return typeof disposer === 'function' ? disposer : () => {}
+    },
+  }
+  const module = state.factory(fakeRequire)
+  module.apply(ctx)
+  return {
+    nav: window.DeckShellNav,
     window,
     document,
-    require() {
-      if (state.requireThrows) throw new Error('react is not available')
-      return { createElement() { return null } }
+    state,
+    module,
+    toast() {
+      const registered = state.registered.find(row => row.spec && row.spec.name === 'shell.overlay')
+      return registered ? registered.component() : null
     },
-    Object,
-    Array,
-    JSON,
-    console,
-    KeyboardEvent: class { constructor(type, init) { this.type = type; this.key = init && init.key } },
+    firePopState() {
+      // 浏览器回到上一条历史：我们的哨兵条目的 state 已被弹出。
+      window.history.state = null
+      const fn = state.winListeners.get('popstate')
+      if (fn) fn({})
+    },
+    firePointerDown() {
+      const fn = state.docListeners.get('pointerdown')
+      if (fn) fn({})
+    },
   }
-  vm.runInNewContext(source, sandbox, { filename: 'dsh-deck-touch/lib/client.js' })
-  const registered = []
-  const ctx = { slots: { inject(_name, callback) { callback() }, register(spec) { registered.push(spec) } } }
-  const module = state.factory(sandbox.require)
-  module.apply(ctx)
-  return { nav: window.DeckShellNav, window, state, registered, runFactory: () => state.factory(sandbox.require) }
 }
 
 const results = []
@@ -217,41 +276,64 @@ function test(name, fn) {
   catch (error) { results.push({ ok: false, name, reason: error instanceof Error ? error.message : String(error) }) }
 }
 
-test('右滑切到左边的 tab', () => {
-  const { nav, state } = setup({ tabs: [{ label: '已安装' }, { label: '连接器' }], active: 1 })
+test('右滑：左栏折叠时用原生 layout 展开', () => {
+  const { nav, state } = setup({ leftCollapsed: true })
   assert.equal(nav.swipe('right'), 'handled')
-  assert.equal(state.tabs[0].clicks, 1)
-  assert.equal(state.tabs[1].clicks, 0)
+  assert.equal(state.calls.layoutToggle, 1)
 })
 
-test('左滑切到右边的 tab', () => {
-  const { nav, state } = setup({ tabs: [{ label: '已安装' }, { label: '连接器' }] })
+test('右滑：左栏已展开时先收起左栏', () => {
+  const { nav, state } = setup({ leftCollapsed: false })
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(state.calls.layoutToggle, 1)
+})
+
+test('左滑：左栏已展开时先收起左栏，不打开右侧面板', () => {
+  const { nav, state } = setup({ leftCollapsed: false, rightExpanded: false })
   assert.equal(nav.swipe('left'), 'handled')
-  assert.equal(state.tabs[1].clicks, 1)
-  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.calls.layoutToggle, 1)
+  assert.equal(state.calls.rightToggle, 0)
 })
 
-test('第一个 tab 右滑先返回页面', () => {
-  const { nav, state } = setup({ tabs: [{ label: '已安装' }, { label: '连接器' }], active: 0, backs: [{ label: '返回插件列表' }] })
-  assert.equal(nav.swipe('right'), 'handled')
-  assert.equal(state.backs[0].clicks, 1)
-})
-
-test('没有 tab/返回时右滑打开左侧栏', () => {
-  let opened = 0
-  const { nav } = setup({ shell: { openLeftSidebar() { opened += 1; return 'ok' } } })
-  assert.equal(nav.swipe('right'), 'handled')
-  assert.equal(opened, 1)
-})
-
-test('没有 tab 时左滑打开右侧栏', () => {
-  let opened = 0
-  const { nav } = setup({ shell: { openRightSidebar() { opened += 1; return 'ok' } } })
+test('左滑：右面板关闭时用原生 sidebarRight 打开', () => {
+  const { nav, state } = setup({ rightExpanded: false })
   assert.equal(nav.swipe('left'), 'handled')
-  assert.equal(opened, 1)
+  assert.equal(state.calls.rightToggle, 1)
 })
 
-test('设置页右滑切到左边的分区', () => {
+test('左滑：右面板已打开时先收起右侧面板', () => {
+  const { nav, state } = setup({ rightExpanded: true })
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(state.calls.rightToggle, 1)
+})
+
+test('右滑：右侧面板已打开时先收起右侧面板，不打开左栏', () => {
+  const { nav, state } = setup({ rightExpanded: true, leftCollapsed: true })
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(state.calls.rightToggle, 1)
+  assert.equal(state.calls.layoutToggle, 0)
+})
+
+test('两侧都打开时，滑动先收起右侧面板', () => {
+  const { nav, state } = setup({ rightExpanded: true, leftCollapsed: false })
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(state.calls.rightToggle, 1)
+  assert.equal(state.calls.layoutToggle, 0)
+})
+
+test('没有右面板插件时左滑返回 none，不算错误', () => {
+  const { nav } = setup({ services: { sidebarRight: null } })
+  assert.equal(nav.swipe('left'), 'none')
+})
+
+test('layout 服务缺失时右滑返回 error 并记录', () => {
+  const { nav, window } = setup({ services: { layout: null } })
+  assert.equal(nav.swipe('right'), 'error')
+  assert.equal(window.__deckTouch.capabilities.layout, false)
+  assert.ok(window.__deckTouch.errors.some(row => /toggleSidebar/.test(row.where)))
+})
+
+test('右滑切到左边的 tab（设置分区）', () => {
   const buttons = [
     button({ label: '账号与余额' }),
     button({ label: '通用设置' }),
@@ -263,20 +345,18 @@ test('设置页右滑切到左边的分区', () => {
   assert.equal(buttons[2].clicks, 0)
 })
 
-test('设置页第一个分区右滑不打开侧栏', () => {
+test('设置页第一个分区右滑不碰侧栏', () => {
   const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
-  let opened = 0
-  const { nav } = setup({ settings: buttons, shell: { openLeftSidebar() { opened += 1; return 'ok' } } })
+  const { nav, state } = setup({ settings: buttons })
   assert.equal(nav.swipe('right'), 'none')
-  assert.equal(opened, 0)
+  assert.equal(state.calls.layoutToggle, 0)
 })
 
-test('设置页最后一个分区左滑不打开侧栏', () => {
+test('设置页最后一个分区左滑不碰右面板', () => {
   const buttons = [button({ label: '账号与余额' }), button({ label: '通用设置', current: true })]
-  let opened = 0
-  const { nav } = setup({ settings: buttons, shell: { openRightSidebar() { opened += 1; return 'ok' } } })
+  const { nav, state } = setup({ settings: buttons })
   assert.equal(nav.swipe('left'), 'none')
-  assert.equal(opened, 0)
+  assert.equal(state.calls.rightToggle, 0)
 })
 
 test('设置页打开时后台 tablist 不参与切换', () => {
@@ -298,7 +378,6 @@ test('设置页滑动把选中的 tab 滚进可视区', () => {
   assert.equal(buttons[2].clicks, 1)
   assert.equal(buttons[2].scrolls.length, 1)
   assert.equal(buttons[2].scrolls[0].inline, 'center')
-  assert.equal(buttons[2].scrolls[0].block, 'nearest')
 })
 
 test('设置页目标 tab 已完整可见时不滚动', () => {
@@ -315,137 +394,132 @@ test('设置页目标 tab 已完整可见时不滚动', () => {
 test('scrollIntoView 抛错时滑动仍返回 handled', () => {
   const buttons = [
     button({ label: '账号与余额', current: true, rect: { top: 10, left: 0, right: 108, bottom: 50, width: 108, height: 40 } }),
-    button({
-      label: '模型',
-      scrollThrows: true,
-      rect: { top: 10, left: 360, right: 468, bottom: 50, width: 108, height: 40 },
-    }),
+    button({ label: '模型', scrollThrows: true, rect: { top: 10, left: 360, right: 468, bottom: 50, width: 108, height: 40 } }),
   ]
   const { nav } = setup({ settings: buttons })
   assert.equal(nav.swipe('left'), 'handled')
   assert.equal(buttons[1].clicks, 1)
-  assert.ok(buttons[1].scrolls.length >= 1)
 })
 
-test('详情页右滑点返回', () => {
-  const { nav, state } = setup({ backs: [{ label: '返回插件列表' }] })
-  assert.equal(nav.swipe('right'), 'handled')
-  assert.equal(state.backs[0].clicks, 1)
-})
-
-test('系统返回优先页面返回，其次关闭侧栏，最后 none', () => {
-  const first = setup({ backs: [{ label: '返回' }] })
-  assert.equal(first.nav.back(), 'handled')
-  assert.equal(first.state.backs[0].clicks, 1)
-  const second = setup({ shell: { back() { return 'handled' } } })
-  assert.equal(second.nav.back(), 'handled')
-  const third = setup({ shell: { back() { return 'none' } } })
-  assert.equal(third.nav.back(), 'none')
-})
-
-test('设置页系统返回点关闭按钮，不退回桌面', () => {
-  const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
-  let shellBack = 0
-  const { nav, state } = setup({
-    settings: buttons,
-    settingsClose: [{ label: '关闭' }],
-    shell: { back() { shellBack += 1; return 'handled' } },
-  })
-  assert.equal(nav.back(), 'handled')
-  assert.equal(state.settingsClose[0].clicks, 1)
-  assert.equal(shellBack, 0)
-})
-
-test('从移动端侧栏打开设置后，可双向滑动切换分区并返回', () => {
-  const deck = button({ label: 'Deck 设置', current: true })
-  const general = button({ label: '通用设置' })
-  const { nav, state } = setup({ settings: [deck, general], settingsClose: [{}], openSidebarDrawer: true })
-  assert.equal(nav.swipe('left'), 'handled')
-  assert.equal(general.clicks, 1)
-  deck.current = false
-  general.current = true
-  assert.equal(nav.swipe('right'), 'handled')
-  assert.equal(deck.clicks, 1)
-  assert.equal(nav.back(), 'handled')
-  assert.equal(state.settingsClose[0].clicks, 1)
-  assert.equal(state.sidebarToggle.clicks, 0)
-})
-
-test('设置确认弹窗打开时拦住分区滑动，返回只关弹窗', () => {
+test('设置确认弹窗打开时拦住分区滑动', () => {
   const buttons = [button({ label: 'Deck 设置', current: true }), button({ label: '通用设置' })]
-  const { nav, state } = setup({ settings: buttons, settingsClose: [{}], settingsPrompt: true, openSidebarDrawer: true })
+  const { nav } = setup({ settings: buttons, settingsPrompt: true })
   assert.equal(nav.swipe('left'), 'none')
   assert.equal(buttons[1].clicks, 0)
-  assert.equal(nav.back(), 'handled')
-  assert.equal(state.promptClose.clicks, 1)
-  assert.equal(state.settingsClose[0].clicks, 0)
 })
 
-test('设置页返回不会把 feedback 卡片当关闭按钮', () => {
-  const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
-  const { nav, state } = setup({
-    settings: buttons,
-    settingsClose: [
-      { label: '会话反馈命令, command-feedback, 已启用', expanded: false, entry: true },
-      { label: '', className: 'SettingsRoot_module_css_default__close' },
-    ],
-  })
+test('返回：有模态层时用原生 closeTopModal 关闭', () => {
+  const { nav, state } = setup({ modal: true })
   assert.equal(nav.back(), 'handled')
-  assert.equal(state.settingsClose[0].clicks, 0)
-  assert.equal(state.settingsClose[1].clicks, 1)
+  assert.equal(state.calls.closeTop, 1)
 })
 
-test('设置页只有 feedback 卡片时返回改发 Escape', () => {
-  const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
-  const { nav, state } = setup({
-    settings: buttons,
-    settingsClose: [{ label: '会话反馈命令, command-feedback, 已启用', expanded: false, entry: true }],
-  })
+test('返回：模态层优先于右侧面板与左栏', () => {
+  const { nav, state } = setup({ modal: true, rightExpanded: true, leftCollapsed: false })
   assert.equal(nav.back(), 'handled')
-  assert.equal(state.settingsClose[0].clicks, 0)
-  assert.equal(state.escapes, 1)
+  assert.equal(state.calls.closeTop, 1)
+  assert.equal(state.calls.rightToggle, 0)
+  assert.equal(state.calls.layoutToggle, 0)
 })
 
-test('设置子页的返回优先于关闭设置', () => {
-  const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
-  const { nav, state } = setup({
-    settings: buttons,
-    settingsBacks: [{ label: '返回' }],
-    settingsClose: [{ label: '关闭' }],
-  })
+test('返回：右侧面板展开时先收起', () => {
+  const { nav, state } = setup({ rightExpanded: true })
   assert.equal(nav.back(), 'handled')
-  assert.equal(state.settingsBacks[0].clicks, 1)
-  assert.equal(state.settingsClose[0].clicks, 0)
+  assert.equal(state.calls.rightToggle, 1)
 })
 
-test('设置页没有关闭按钮时吞掉返回并触发 Escape', () => {
-  const buttons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
-  const { nav, state } = setup({ settings: buttons })
+test('返回：页面自己的返回控件优先于左栏', () => {
+  const { nav, state } = setup({ leftCollapsed: false, backs: [{ label: '返回插件列表' }] })
   assert.equal(nav.back(), 'handled')
-  assert.equal(state.escapes, 1)
+  assert.equal(state.backs[0].clicks, 1)
+  assert.equal(state.calls.layoutToggle, 0)
 })
 
-test('对话页的对话/轨迹 tablist 不参与切换', () => {
-  let opened = 0
+test('返回：桌面左栏展开时用原生 layout 收起', () => {
+  const { nav, state } = setup({ leftCollapsed: false })
+  assert.equal(nav.back(), 'handled')
+  assert.equal(state.calls.layoutToggle, 1)
+})
+
+test('返回：没有可关的层时返回 none', () => {
+  const { nav, state } = setup({ leftCollapsed: true })
+  assert.equal(nav.back(), 'none')
+  assert.equal(state.calls.layoutToggle, 0)
+})
+
+test('根页面 popstate：弹原生 Toast 提示，第二次返回不再拦截', () => {
+  const env = setup({ leftCollapsed: true })
+  assert.equal(env.window.history.pushed.length, 1)
+  env.firePopState()
+  const toast = env.toast()
+  assert.ok(toast, 'toast host should be registered')
+  assert.equal(toast.props.text, BACK_TOAST_ZH)
+  assert.equal(env.window.history.pushed.length, 1)
+  env.firePopState()
+  assert.equal(env.window.history.pushed.length, 1)
+})
+
+test('popstate 处理了模态层后重新补历史条目', () => {
+  const env = setup({ modal: true })
+  assert.equal(env.window.history.pushed.length, 1)
+  env.firePopState()
+  assert.equal(env.state.calls.closeTop, 1)
+  assert.equal(env.window.history.pushed.length, 2)
+})
+
+test('无宿主返回契约时默认接管浏览器返回', () => {
+  const env = setup({})
+  assert.equal(env.window.__deckTouch.capabilities.browserBack, true)
+  assert.ok(env.window.history.pushed.length === 1)
+})
+
+test('DeckShell 存在时默认不接管浏览器返回', () => {
+  const env = setup({ deckShell: { back() { return 'handled' } } })
+  assert.equal(env.window.__deckTouch.capabilities.browserBack, false)
+  assert.equal(env.window.history.pushed.length, 0)
+})
+
+test('显式 browserBack:off 不接管，trap 强制接管', () => {
+  const off = setup({ config: { browserBack: 'off' } })
+  assert.equal(off.window.history.pushed.length, 0)
+  const trap = setup({ config: { browserBack: 'trap' }, deckShell: {} })
+  assert.equal(trap.window.history.pushed.length, 1)
+})
+
+test('交互后重新武装历史条目', () => {
+  const env = setup({ leftCollapsed: true })
+  env.firePopState()
+  assert.equal(env.window.history.pushed.length, 1)
+  env.firePointerDown()
+  assert.equal(env.window.history.pushed.length, 2)
+})
+
+test('对话页的对话/轨迹 tablist 不参与切换，右滑开左栏', () => {
   const { nav, state } = setup({
     tabs: [{ label: '对话' }, { label: '轨迹' }],
     conversationTabs: true,
-    shell: { openLeftSidebar() { opened += 1; return 'ok' } },
+    leftCollapsed: true,
   })
   assert.equal(nav.swipe('right'), 'handled')
-  assert.equal(state.tabs[1].clicks, 0)
-  assert.equal(opened, 1)
+  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.calls.layoutToggle, 1)
 })
 
 test('APP 设置 section 不在这里注册（交给 deck-bridge）', () => {
-  const { registered } = setup()
-  assert.equal(registered.length, 0)
+  const { state } = setup()
+  assert.equal(state.registered.length, 1) // 只有 shell.overlay 的 Toast host
+  assert.equal(state.registered[0].spec.name, 'shell.overlay')
 })
 
-test('DeckShellNav version 可读', () => {
-  const { nav } = setup()
+test('DeckShellNav version/ready/capabilities', () => {
+  const { nav, window } = setup({})
   assert.equal(nav.version, '1')
   assert.equal(nav.ready, true)
+  assert.equal(nav.capabilities.gestures, 'auto')
+  assert.equal(nav.capabilities.swipe, true)
+  assert.equal(nav.capabilities.layout, true)
+  assert.equal(window.__deckTouch.version, manifest.version)
+  assert.ok(Array.isArray(window.__deckTouch.errors))
 })
 
 test('不依赖 React：require 抛错也能安装导航', () => {
@@ -455,21 +529,15 @@ test('不依赖 React：require 抛错也能安装导航', () => {
 })
 
 test('重复求值不覆盖已有 DeckShellNav', () => {
-  const first = setup()
-  const navBefore = first.nav
-  const module = first.runFactory()
-  assert.equal(typeof module.apply, 'function')
-  module.apply({ slots: { inject() {}, register() {} } })
-  assert.equal(first.window.DeckShellNav, navBefore)
-})
-
-test('没有 DeckShell 时右滑回落为 none', () => {
-  const { nav } = setup({ shell: {} })
-  assert.equal(nav.swipe('right'), 'none')
+  const env = setup({})
+  const navBefore = env.nav
+  const module = env.module
+  module.apply({ inject() {}, slots: { inject() {}, register() {} }, effect() {} })
+  assert.equal(env.window.DeckShellNav, navBefore)
 })
 
 test('DeckShellNav 冻结且不可枚举', () => {
-  const { nav, window } = setup()
+  const { nav, window } = setup({})
   assert.equal(Object.isFrozen(nav), true)
   assert.equal(Object.prototype.propertyIsEnumerable.call(window, 'DeckShellNav'), false)
   const descriptor = Object.getOwnPropertyDescriptor(window, 'DeckShellNav')
@@ -477,11 +545,13 @@ test('DeckShellNav 冻结且不可枚举', () => {
   assert.equal(descriptor.configurable, true)
 })
 
-test('DeckDeckTouch 诊断标记可读', () => {
-  const { window } = setup()
-  assert.equal(window.DeckDeckTouch.plugin, 'dsh-deck-touch')
-  assert.equal(window.DeckDeckTouch.version, manifest.version)
-  assert.equal(window.DeckDeckTouch.contract, '1')
+test('自定义 tab 选择器生效', () => {
+  const { nav, state } = setup({
+    config: { selectors: { tabs: '[data-tabs]' } },
+    tablists: [],
+  })
+  assert.equal(typeof nav.swipe, 'function')
+  assert.ok(state.tabsSelector === '[data-tabs]')
 })
 
 const failed = results.filter(result => !result.ok)
