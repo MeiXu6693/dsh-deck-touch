@@ -196,7 +196,6 @@ function setup(options = {}) {
   }
   const window = {
     __ModuleLoader__: { load(module) { state.factory = module.factory } },
-    DeckShell: options.deckShell,
     console: { error() {} },
     innerWidth: 800,
     matchMedia() { return { matches: false } },
@@ -213,6 +212,7 @@ function setup(options = {}) {
     addEventListener(type, fn) { state.winListeners.set(type, fn) },
     removeEventListener(type, fn) { if (state.winListeners.get(type) === fn) state.winListeners.delete(type) },
   }
+  if (options.hostBack) window.__dshNavigationBack = options.hostBack
   if (options.config) window.__deckTouchConfig = options.config
   const navigator = { language: options.language ?? 'zh-CN', userAgent: 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' }
   const fakeRequire = spec => {
@@ -473,8 +473,8 @@ test('无宿主返回契约时默认接管浏览器返回', () => {
   assert.ok(env.window.history.pushed.length === 1)
 })
 
-test('DeckShell 存在时默认不接管浏览器返回', () => {
-  const env = setup({ deckShell: { back() { return 'handled' } } })
+test('宿主返回契约存在时默认不接管浏览器返回', () => {
+  const env = setup({ hostBack: () => 'root' })
   assert.equal(env.window.__deckTouch.capabilities.browserBack, false)
   assert.equal(env.window.history.pushed.length, 0)
 })
@@ -482,7 +482,7 @@ test('DeckShell 存在时默认不接管浏览器返回', () => {
 test('显式 browserBack:off 不接管，trap 强制接管', () => {
   const off = setup({ config: { browserBack: 'off' } })
   assert.equal(off.window.history.pushed.length, 0)
-  const trap = setup({ config: { browserBack: 'trap' }, deckShell: {} })
+  const trap = setup({ config: { browserBack: 'trap' }, hostBack: () => 'root' })
   assert.equal(trap.window.history.pushed.length, 1)
 })
 

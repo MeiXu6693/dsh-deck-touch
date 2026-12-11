@@ -117,8 +117,7 @@ function boot(options = {}) {
   if (options.touch !== false) window.ontouchstart = null
   if (options.legacyBack) window.__dshBack = options.legacyBack
   if (options.hostBack) window.__dshNavigationBack = options.hostBack
-  if (options.deckShellPort) window.__DECK_SHELL_PORT__ = String(options.deckShellPort)
-  if (options.deckShell) window.DeckShell = options.deckShell
+  if (options.bridge) window.DeckShellBridge = options.bridge
   if (options.config) window.__deckTouchConfig = options.config
   const userAgent = options.userAgent ?? 'Mozilla/5.0 (Linux; Android 16; Pixel) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'
   const React = {
@@ -187,10 +186,24 @@ test('没有宿主手势时自己接管滑动（右滑开左栏）', () => {
   assert.equal(env.calls.layoutToggle, 1)
 })
 
-test('Deck 原生壳存在时不抢手势', () => {
-  const env = boot({ deckShellPort: 3000 })
-  assert.equal(env.listeners.has('doc:touchstart'), false)
-  assert.equal(typeof env.window.DeckShellNav.swipe, 'function')
+test('pointerdown 把横向归属上报给 DeckShellBridge', () => {
+  const calls = []
+  const env = boot({ bridge: { captureHorizontal(value) { calls.push(value) } }, config: { browserBack: 'off' } })
+  env.fire('pointerdown', { isPrimary: true, target: element({ blocked: true }) })
+  env.fire('pointerdown', { isPrimary: true, target: element() })
+  assert.deepEqual(calls, [true, false])
+})
+
+test('没有 DeckShellBridge 时不装横向归属上报', () => {
+  const env = boot({ config: { browserBack: 'off' } })
+  assert.equal(env.listeners.has('doc:pointerdown'), false)
+})
+
+test('dispose 移除横向归属监听', () => {
+  const env = boot({ bridge: { captureHorizontal() {} }, config: { browserBack: 'off' } })
+  const dispose = env.api.apply({ inject() {}, slots: { inject() {}, register() {} }, effect() {} })
+  dispose()
+  assert.equal(env.listeners.has('doc:pointerdown'), false)
 })
 
 test('宿主页面控制器存在时不抢手势', () => {

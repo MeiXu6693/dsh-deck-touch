@@ -2,6 +2,9 @@
 
 ## 0.2.4
 
+- 手势归属：pointerdown 时通过 DeckShellBridge.captureHorizontal 上报「这次横向拖动归页面」（从 App 的 deck-shell.js 迁入插件）。
+- 移除宿主标记依赖：不再检查 window.__DECK_SHELL_PORT__ / window.DeckShell（Deck 已不再注入）。
+- 清理 window.DeckDeckTouch 别名。
 - 侧栏已打开时，横向滑动优先收起该侧栏；两侧都关着时右滑开左栏、左滑开右侧面板。
 - 文档补充标签页约定：只切标准 ARIA 标签页，非标准写法不猜测、不做兜底。
 - 浏览器/任意 DSH 壳改用 DSH 原生机制，删除 DOM 点击与文案猜测兜底：
