@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- 声明 `slots` 依赖（`inject = ['slots']`）：Deck 的运行时里未声明时插件上下文不暴露 `ctx.slots`，返回提示的 Toast 注册不到 `shell.overlay`，根页面「再次点击返回上一页」不显示；浏览器里运行时较新，之前没有暴露。
+
 ## 0.2.4
 
 - 手势归属：pointerdown 时通过 DeckShellBridge.captureHorizontal 上报「这次横向拖动归页面」（从 App 的 deck-shell.js 迁入插件）。
