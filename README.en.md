@@ -6,8 +6,9 @@ Makes left/right swipes and the system back button follow the page hierarchy in 
 
 ## What it does
 
-- Swipe: switch pages, switch settings sections; at the end of a tab strip, a right swipe opens the left sidebar and a left swipe opens the right panel. When either sidebar is already open, a swipe closes it first.
-- Back: closes the settings dialog, popups and the drawer first, then the right panel, page back and the left sidebar, and only then leaves.
+- Navigation always acts on the topmost layer only: when a dialog, menu or drawer covers the page, it never operates the page tabs, back controls or sidebars underneath; when a sidebar is open, it never operates the page content covered by that sidebar.
+- Swipe: switch pages, switch settings sections; at the end of a tab strip, a right swipe opens the left sidebar and a left swipe opens the right panel. When either sidebar is already open, a swipe only closes that sidebar.
+- Back: closes the topmost dialog, menu or drawer first, then the right panel and left sidebar, and only then the page's own back control; it leaves only when nothing is left to close.
 - In a browser with nothing left to close, the first back shows “Press back again to leave”; a second back uses the browser's native back.
 - Where the host has no gestures (a browser), the plugin handles touch swipes itself.
 
@@ -24,6 +25,8 @@ It only decides what a swipe or a back press does; it does not change DSH itself
 | Browser back | History API sentinel + `popstate` |
 
 When a native service or dependency is unavailable the plugin calls `console.error` and records the failure in `window.__deckTouch.errors` (last 10); it never silently switches to another mechanism.
+
+The top layer is resolved from DSH's own modal layer (`primitives.modalSelector` / `closeTopModal`), the right panel state and the AppFrame left sidebar state; elements hidden by `aria-hidden`, `inert` or a collapsed sidebar are excluded from target detection.
 
 ## Install
 
@@ -80,7 +83,7 @@ Custom tab strips without that semantic (for example a `nav` of plain buttons wi
 
 ## Debugging
 
-    window.__deckTouch.version      // '0.2.4'
+    window.__deckTouch.version      // '0.2.6'
     window.__deckTouch.capabilities // layout / sidebarRight / toast / browserBack
     window.__deckTouch.errors       // recent errors (max 10)
 

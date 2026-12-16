@@ -80,10 +80,88 @@ function tablist(tabs, parent = null, options = {}) {
   }
 }
 
+function surface(options = {}) {
+  const attrs = options.attrs ?? {}
+  const el = {
+    nodeType: 1,
+    tagName: options.tagName ?? 'DIV',
+    offsetParent: options.visible === false ? null : {},
+    parentElement: options.parent ?? null,
+    hidden: options.hidden === true,
+    position: options.position ?? 'relative',
+    getAttribute(name) {
+      if (name === 'aria-hidden' && options.ariaHidden !== undefined) return options.ariaHidden ? 'true' : null
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null
+    },
+    hasAttribute(name) {
+      if (name === 'aria-hidden' && options.ariaHidden !== undefined) return options.ariaHidden === true
+      return Object.prototype.hasOwnProperty.call(attrs, name)
+    },
+    getBoundingClientRect() {
+      return options.rect ?? { top: 0, left: 0, right: 400, bottom: 300, width: 400, height: 300 }
+    },
+    contains(node) {
+      let current = node
+      while (current) {
+        if (current === el) return true
+        current = current.parentElement ?? null
+      }
+      return false
+    },
+    querySelectorAll(selector) {
+      return options.query ? options.query(selector) : []
+    },
+    querySelector(selector) {
+      const found = this.querySelectorAll(selector)
+      return found.length > 0 ? found[0] : null
+    },
+    closest() { return null },
+  }
+  return el
+}
+
+function navSurface(buttons) {
+  const nav = surface({
+    query(selector) { return selector.includes('button') ? buttons : [] },
+  })
+  buttons.forEach(el => { el.parentElement = nav })
+  return nav
+}
+
+function modalSurface(options = {}) {
+  const tabs = options.tabs ?? null
+  const tabButtons = tabs === null ? [] : tabs.map((spec, index) => button({
+    label: spec.label ?? '',
+    selected: index === (options.active ?? 0),
+    top: index,
+  }))
+  const lists = tabs === null ? [] : [tablist(tabButtons, null, {})]
+  const navButtons = options.nav === undefined ? [] : options.nav.map(spec => button({
+    label: spec.label ?? '',
+    current: spec.current === true,
+    selected: spec.selected === true,
+  }))
+  const nav = options.nav === undefined ? null : navSurface(navButtons)
+  const el = surface({
+    attrs: options.attrs,
+    position: options.position,
+    visible: options.visible,
+    query(selector) {
+      if (selector === 'nav') return nav === null ? [] : [nav]
+      if (selector === '[role="tablist"]' || selector.includes('tablist')) return lists
+      if (selector.includes('data-page-back')) return options.backs ?? []
+      return []
+    },
+  })
+  return { element: el, tabs: tabButtons, navButtons }
+}
+
 function setup(options = {}) {
   const state = {
     tablists: [],
     backs: [],
+    modalElements: [],
+    rightPanels: [],
     calls: { closeTop: 0, layoutToggle: 0, rightToggle: 0, historyBack: 0 },
     registered: [],
     winListeners: new Map(),
@@ -152,7 +230,8 @@ function setup(options = {}) {
   }
   state.frame = frame
   state.seat = { parentElement: frame }
-  state.modalElement = options.modalElement ?? { offsetParent: {}, nodeType: 1 }
+  state.modalElements = options.modalElements ?? (options.modal ? [modalSurface().element] : [])
+  state.modalElement = options.modalElement ?? (state.modalElements.length > 0 ? state.modalElements[state.modalElements.length - 1] : null)
 
   const services = options.services ?? {}
   const layout = services.layout === null ? null : (services.layout ?? {
@@ -171,7 +250,13 @@ function setup(options = {}) {
   }
   const primitives = {
     Toast: function Toast() {},
-    closeTopModal() { state.calls.closeTop += 1; state.modal = false },
+    closeTopModal() {
+      state.calls.closeTop += 1
+      if (options.closeTopFails === true) return false
+      state.modal = false
+      if (state.modalElements.length > 0) state.modalElements.pop()
+      return true
+    },
     modalSelector: MODAL_SELECTOR,
   }
 
@@ -183,8 +268,14 @@ function setup(options = {}) {
     removeEventListener(type, fn) { if (state.docListeners.get(type) === fn) state.docListeners.delete(type) },
     dispatchEvent() {},
     querySelectorAll(selector) {
-      if (selector === MODAL_SELECTOR) return state.modal ? [state.modalElement] : []
+      if (selector === MODAL_SELECTOR) return state.modalElements
       if (selector === FRAME_SEATS) return [state.seat]
+      if (selector === '[data-sidebar-right-open]') {
+        return state.rightPanels.filter(el => el.hasAttribute('data-sidebar-right-open'))
+      }
+      if (selector === '[data-sidebar-right-panel]') {
+        return state.rightPanels.filter(el => el.hasAttribute('data-sidebar-right-panel'))
+      }
       if (selector === state.tabsSelector || selector.includes('tablist')) return state.tablists
       if (selector.includes('data-page-back')) return state.backs
       if (selector.includes('alertdialog')) return state.prompt ? [state.prompt] : []
@@ -203,6 +294,7 @@ function setup(options = {}) {
       return {
         display: 'block',
         visibility: 'visible',
+        position: (node && node.position) || 'relative',
         overflowX: (node && node.overflowX) || 'visible',
         overflowY: (node && node.overflowY) || 'visible',
       }
@@ -428,11 +520,11 @@ test('返回：右侧面板展开时先收起', () => {
   assert.equal(state.calls.rightToggle, 1)
 })
 
-test('返回：页面自己的返回控件优先于左栏', () => {
+test('返回：左栏展开时只收起左栏，不操作被盖住的主页面返回控件', () => {
   const { nav, state } = setup({ leftCollapsed: false, backs: [{ label: '返回插件列表' }] })
   assert.equal(nav.back(), 'handled')
-  assert.equal(state.backs[0].clicks, 1)
-  assert.equal(state.calls.layoutToggle, 0)
+  assert.equal(state.backs[0].clicks, 0)
+  assert.equal(state.calls.layoutToggle, 1)
 })
 
 test('返回：桌面左栏展开时用原生 layout 收起', () => {
@@ -445,6 +537,171 @@ test('返回：没有可关的层时返回 none', () => {
   const { nav, state } = setup({ leftCollapsed: true })
   assert.equal(nav.back(), 'none')
   assert.equal(state.calls.layoutToggle, 0)
+})
+
+test('返回：主页面无遮挡时点击页面自己的返回控件', () => {
+  const { nav, state } = setup({ leftCollapsed: true, backs: [{ label: '返回插件列表' }] })
+  assert.equal(nav.back(), 'handled')
+  assert.equal(state.backs[0].clicks, 1)
+})
+
+test('滑动：模态打开时只操作模态，不切下层 tab、不收放下层侧栏', () => {
+  const modal = modalSurface()
+  const { nav, state } = setup({
+    modalElements: [modal.element],
+    tabs: [{ label: 'A' }, { label: 'B' }],
+    leftCollapsed: false,
+    rightExpanded: true,
+  })
+  assert.equal(nav.swipe('right'), 'none')
+  assert.equal(nav.swipe('left'), 'none')
+  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.tabs[1].clicks, 0)
+  assert.equal(state.calls.layoutToggle, 0)
+  assert.equal(state.calls.rightToggle, 0)
+})
+
+test('滑动：模态自己的 tab 可切，后台 tab 不动', () => {
+  const modal = modalSurface({ tabs: [{ label: '模态A' }, { label: '模态B' }] })
+  const { nav, state } = setup({
+    modalElements: [modal.element],
+    tabs: [{ label: '后台A' }, { label: '后台B' }],
+  })
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(modal.tabs[1].clicks, 1)
+  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.tabs[1].clicks, 0)
+  modal.tabs[1].selected = true
+  modal.tabs[0].selected = false
+  assert.equal(nav.swipe('left'), 'none')
+})
+
+test('滑动：模态里的设置导航优先，后台设置分区不动', () => {
+  const modal = modalSurface({ nav: [{ label: '模态分区A' }, { label: '模态分区B' }] })
+  const settingsButtons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
+  const { nav } = setup({ settings: settingsButtons, modalElements: [modal.element] })
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(modal.navButtons[1].clicks, 1)
+  assert.equal(settingsButtons[0].clicks, 0)
+  assert.equal(settingsButtons[1].clicks, 0)
+  modal.navButtons[1].current = true
+  modal.navButtons[0].current = false
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(modal.navButtons[0].clicks, 1)
+})
+
+test('滑动：菜单弹层盖住设置时不切后台设置导航', () => {
+  const menu = modalSurface({ attrs: { role: 'menu' }, position: 'fixed', visible: false })
+  const settingsButtons = [button({ label: '账号与余额', current: true }), button({ label: '通用设置' })]
+  const { nav } = setup({ settings: settingsButtons, modalElements: [menu.element] })
+  // 固定定位的 portal 菜单没有 offsetParent，但仍属于可见顶层。
+  assert.equal(nav.swipe('left'), 'none')
+  assert.equal(settingsButtons[0].clicks, 0)
+  assert.equal(settingsButtons[1].clicks, 0)
+})
+
+test('滑动：右面板展开时只收起右面板，不切主页面 tab', () => {
+  const { nav, state } = setup({
+    tabs: [{ label: 'A' }, { label: 'B' }],
+    rightExpanded: true,
+  })
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(state.calls.rightToggle, 1)
+  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.tabs[1].clicks, 0)
+})
+
+test('滑动：左栏展开时只收起左栏，不切主页面 tab', () => {
+  const { nav, state } = setup({
+    tabs: [{ label: 'A' }, { label: 'B' }],
+    leftCollapsed: false,
+  })
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(state.calls.layoutToggle, 1)
+  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.tabs[1].clicks, 0)
+})
+
+test('滑动：右侧面板里的 tab 不参与主页面切换', () => {
+  const { nav, state } = setup({
+    tabs: [{ label: '主A' }, { label: '主B' }],
+    rightExpanded: false,
+  })
+  const rightRoot = surface({ attrs: { 'data-rightbar-col': '' } })
+  const rightTabs = [button({ label: '面板A' }), button({ label: '面板B', selected: true })]
+  const rightList = tablist(rightTabs, rightRoot, {})
+  rightList.getBoundingClientRect = () => ({ top: -10, left: 0, width: 100, height: 20 })
+  state.tablists.push(rightList)
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(state.tabs[1].clicks, 1)
+  assert.equal(rightTabs[0].clicks, 0)
+})
+
+test('滑动：折叠右侧面板里的 tab 不可见', () => {
+  const { nav, state } = setup({
+    tabs: [{ label: '主A' }, { label: '主B' }],
+    rightExpanded: false,
+  })
+  const rightRoot = surface({ attrs: { 'data-sidebar-right-panel': '' }, ariaHidden: true })
+  const rightTabs = [button({ label: '面板A' }), button({ label: '面板B', selected: true })]
+  const rightList = tablist(rightTabs, rightRoot, {})
+  rightList.getBoundingClientRect = () => ({ top: -10, left: 0, width: 100, height: 20 })
+  state.tablists.push(rightList)
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(state.tabs[1].clicks, 1)
+  assert.equal(rightTabs[0].clicks, 0)
+})
+
+test('返回：右面板展开时只收右面板，不点主页面返回控件', () => {
+  const { nav, state } = setup({ rightExpanded: true, leftCollapsed: true, backs: [{ label: '返回' }] })
+  assert.equal(nav.back(), 'handled')
+  assert.equal(state.calls.rightToggle, 1)
+  assert.equal(state.backs[0].clicks, 0)
+})
+
+test('左栏抽屉是模态：滑动收起侧栏，返回走原生模态关闭，不碰下层', () => {
+  const drawer = modalSurface({ attrs: { 'data-shortcut-modal': 'sidebar' } }).element
+  const { nav, state } = setup({
+    modalElements: [drawer],
+    leftCollapsed: false,
+    tabs: [{ label: 'A' }, { label: 'B' }],
+    backs: [{ label: '返回' }],
+  })
+  assert.equal(nav.swipe('right'), 'handled')
+  assert.equal(state.calls.layoutToggle, 1)
+  assert.equal(state.tabs[0].clicks, 0)
+  assert.equal(state.backs[0].clicks, 0)
+  assert.equal(nav.back(), 'handled')
+  assert.equal(state.calls.closeTop, 1)
+  assert.equal(state.calls.layoutToggle, 1)
+  assert.equal(state.backs[0].clicks, 0)
+})
+
+test('返回：模态关不掉时返回 error 且不穿透到下层', () => {
+  const modal = modalSurface()
+  const { nav, state, window } = setup({
+    modalElements: [modal.element],
+    closeTopFails: true,
+    rightExpanded: true,
+    leftCollapsed: false,
+    backs: [{ label: '返回' }],
+  })
+  assert.equal(nav.back(), 'error')
+  assert.equal(state.calls.closeTop, 1)
+  assert.equal(state.calls.rightToggle, 0)
+  assert.equal(state.calls.layoutToggle, 0)
+  assert.equal(state.backs[0].clicks, 0)
+  assert.ok(window.__deckTouch.errors.some(row => /topmost modal/.test(row.where)))
+})
+
+test('滑动：不可见模态不阻塞主页面', () => {
+  const hidden = modalSurface({ visible: false })
+  const { nav, state } = setup({
+    modalElements: [hidden.element],
+    tabs: [{ label: 'A' }, { label: 'B' }],
+  })
+  assert.equal(nav.swipe('left'), 'handled')
+  assert.equal(state.tabs[1].clicks, 1)
 })
 
 test('根页面 popstate：弹原生 Toast 提示，第二次返回不再拦截', () => {

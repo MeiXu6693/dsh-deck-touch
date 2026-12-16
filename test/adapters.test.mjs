@@ -67,6 +67,7 @@ function boot(options = {}) {
   const seat = { parentElement: frame }
   const tabs = options.tabs ?? null
   const lists = options.tablist ? [options.tablist] : tabs ? [tablist(tabs)] : []
+  const modalElement = options.modalElement ?? element()
   const layout = options.layoutService === null ? null : {
     toggleSidebar() { calls.layoutToggle += 1 },
   }
@@ -82,7 +83,7 @@ function boot(options = {}) {
     addEventListener(type, fn) { listeners.set('doc:' + type, fn) },
     removeEventListener(type, fn) { if (listeners.get('doc:' + type) === fn) listeners.delete('doc:' + type) },
     querySelectorAll(selector) {
-      if (selector === MODAL_SELECTOR) return options.modal ? [options.modalElement ?? {}] : []
+      if (selector === MODAL_SELECTOR) return options.modal ? [modalElement] : []
       if (selector === FRAME_SEATS) return [seat]
       const tabsSelector = (options.config && options.config.selectors && options.config.selectors.tabs) || '[role="tablist"]'
       if (selector === tabsSelector) return lists
@@ -245,6 +246,35 @@ test('横向滚动容器里的拖动不触发导航', () => {
 test('左滑打开右侧面板', () => {
   const env = boot({ rightExpanded: false })
   gesture(env, element(), 300, 180)
+  assert.equal(env.calls.rightToggle, 1)
+})
+
+test('弹层打开时自持滑动不操作下层 tab 与侧栏', () => {
+  const left = element()
+  const right = element({ selected: true })
+  const env = boot({
+    modal: true,
+    tablist: tablist([left, right]),
+    leftCollapsed: false,
+    rightExpanded: true,
+  })
+  gesture(env, element(), 100, 180)
+  assert.equal(left.clicks, 0)
+  assert.equal(right.clicks, 0)
+  assert.equal(env.calls.layoutToggle, 0)
+  assert.equal(env.calls.rightToggle, 0)
+})
+
+test('右侧面板展开时自持滑动只收起面板，不切主页面 tab', () => {
+  const left = element()
+  const right = element({ selected: true })
+  const env = boot({
+    tablist: tablist([left, right]),
+    rightExpanded: true,
+  })
+  gesture(env, element(), 300, 180)
+  assert.equal(left.clicks, 0)
+  assert.equal(right.clicks, 0)
   assert.equal(env.calls.rightToggle, 1)
 })
 
