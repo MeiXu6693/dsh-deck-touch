@@ -1,6 +1,7 @@
 // 输入适配器单测：hostBack / 浏览器返回 / 手势 / 配置。vm + 假 DOM，无第三方依赖。
 //   node test/adapters.test.mjs
 import assert from 'node:assert/strict'
+import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
@@ -151,9 +152,10 @@ function boot(options = {}) {
     effect(fn) { const disposer = fn(); return typeof disposer === 'function' ? disposer : () => {} },
   }
   const api = window.__module.factory(fakeRequire)
+  options.beforeApply?.({ window, listeners })
   const dispose = api.apply(ctx)
   return {
-    window, document, api, listeners, calls, registered, dispose,
+    window, document, api, listeners, calls, registered, dispose, ctx,
     fire(type, event) { const fn = listeners.get('doc:' + type); if (fn) fn(event) },
     fireWin(type, event) { const fn = listeners.get('win:' + type); if (fn) fn(event) },
     firePopState() { window.history.state = null; this.fireWin('popstate', {}) },
@@ -174,17 +176,72 @@ function gesture(env, target, from, to, options = {}) {
   env.fire('touchend', { touches: [], changedTouches: [move], target, cancelable: true, preventDefault() {} })
 }
 
-const results = []
-function test(name, fn) {
-  try { fn(); results.push({ ok: true, name }) }
-  catch (error) { results.push({ ok: false, name, reason: error instanceof Error ? error.message : String(error) }) }
-}
-
 test('没有宿主手势时自己接管滑动（右滑开左栏）', () => {
   const env = boot({ leftCollapsed: true })
   assert.equal(env.listeners.has('doc:touchstart'), true)
   gesture(env, element(), 100, 170)
   assert.equal(env.calls.layoutToggle, 1)
+})
+
+test('Deck 宿主拥有滑动和返回，即使 WebView 改写了 UA', () => {
+  const env = boot({ bridge: { captureHorizontal() {} } })
+  assert.equal(env.listeners.has('doc:touchstart'), false)
+  assert.equal(env.listeners.has('win:popstate'), false)
+  assert.equal(env.window.history.pushed.length, 0)
+})
+
+test('只在挂载后接管导航，卸载时释放，重复挂载只响应一次', () => {
+  const env = boot({ beforeApply({ window, listeners }) {
+    assert.equal(window.DeckShellNav, undefined)
+    assert.equal(listeners.size, 0)
+  } })
+  const old = env.window.DeckShellNav
+  env.dispose()
+  assert.equal(env.window.DeckShellNav, undefined)
+  assert.equal(env.window.__deckTouch, undefined)
+  assert.equal(env.listeners.size, 0)
+  assert.equal(old.swipe('right'), 'none')
+  assert.equal(env.calls.layoutToggle, 0)
+  const close = env.api.apply(env.ctx)
+  assert.equal(env.window.DeckShellNav.swipe('right'), 'handled')
+  assert.equal(env.calls.layoutToggle, 1)
+  close()
+})
+
+test('卸载不能覆盖新宿主安装的导航对象', () => {
+  const env = boot({})
+  const next = {}
+  Object.defineProperty(env.window, 'DeckShellNav', { value: next })
+  env.dispose()
+  assert.equal(env.window.DeckShellNav, next)
+})
+
+test('丢失焦点、多指、转向纵向或已由浏览器接管的拖动都取消', () => {
+  for (const mode of ['hidden', 'multi', 'vertical', 'scroll', 'foreign', 'vertical-start', 'cancel']) {
+    const env = boot({})
+    const target = element()
+    const start = touch(100, 200)
+    const move = touch(170, 200)
+    env.fire('touchstart', { touches: [start], target })
+    if (mode === 'vertical-start') {
+      env.fire('touchmove', { touches: [touch(102, 245)], cancelable: true, preventDefault() {} })
+    }
+    env.fire('touchmove', { touches: [move], target, cancelable: mode !== 'scroll', preventDefault() {} })
+    if (mode === 'hidden') env.fire('visibilitychange', {})
+    if (mode === 'cancel') env.fire('touchcancel', {})
+    if (mode === 'multi') env.fire('touchmove', { touches: [move, touch(200, 222, 2)], cancelable: true, preventDefault() {} })
+    const end = mode === 'vertical' ? touch(180, 350) : move
+    env.fire('touchend', mode === 'foreign'
+      ? { touches: [move], changedTouches: [touch(200, 220, 2)] }
+      : { touches: [], changedTouches: [end] })
+    assert.equal(env.calls.layoutToggle, 0, mode)
+  }
+})
+
+test('拖动时不透传未知方向', () => {
+  const env = boot({})
+  assert.equal(env.window.DeckShellNav.swipe('up'), 'none')
+  assert.equal(env.calls.layoutToggle + env.calls.rightToggle, 0)
 })
 
 test('pointerdown 把横向归属上报给 DeckShellBridge', () => {
@@ -388,12 +445,13 @@ test('tabs:false 时滑动不切筛选 tab', () => {
 
 test('Android WebView UA 下不抢手势', () => {
   const env = boot({
-    userAgent: 'Mozilla/5.0 (Linux; Android 16; 2312DRA50C Build/BP2A) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36; wv)',
+    userAgent: 'Mozilla/5.0 (Linux; Android 16; wv) Chrome/120 Mobile Safari/537.36',
   })
+  assert.equal(env.listeners.has('win:popstate'), false)
   assert.equal(env.listeners.has('doc:touchstart'), false)
 })
 
-test('旧版 __dshBack 契约存在时不抢手势', () => {
+test('宿主已经提供返回契约时不抢手势', () => {
   const env = boot({ legacyBack: () => true })
   assert.equal(env.listeners.has('doc:touchstart'), false)
 })
@@ -407,7 +465,3 @@ test('DeckShellNav 暴露 capabilities 与 __deckTouch', () => {
   assert.equal(env.window.__deckTouch.config.browserBack, 'auto')
   assert.ok(Array.isArray(env.window.__deckTouch.errors))
 })
-
-const failed = results.filter(row => !row.ok)
-console.log(JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2))
-if (failed.length > 0) process.exitCode = 1

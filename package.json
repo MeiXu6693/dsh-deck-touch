@@ -39,7 +39,7 @@
     "locale"
   ],
   "scripts": {
-    "test": "node test/nav.test.mjs && node test/package.test.mjs && node test/adapters.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "keywords": [
     "dsh",
