@@ -1,10 +1,10 @@
 // dsh-deck-touch 的导航路由单测：vm + 假 DOM，验证 DSH 原生服务、模态层与返回提示。
 //   npm test
 import assert from 'node:assert/strict'
+import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
-const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
 const MODAL_SELECTOR = '[role="dialog"][aria-modal="true"], [data-menu-popup], [role="menu"]'
@@ -360,12 +360,6 @@ function setup(options = {}) {
       if (fn) fn({})
     },
   }
-}
-
-const results = []
-function test(name, fn) {
-  try { fn(); results.push({ ok: true, name }) }
-  catch (error) { results.push({ ok: false, name, reason: error instanceof Error ? error.message : String(error) }) }
 }
 
 test('右滑：左栏折叠时用原生 layout 展开', () => {
@@ -775,7 +769,7 @@ test('DeckShellNav version/ready/capabilities', () => {
   assert.equal(nav.capabilities.gestures, 'auto')
   assert.equal(nav.capabilities.swipe, true)
   assert.equal(nav.capabilities.layout, true)
-  assert.equal(window.__deckTouch.version, manifest.version)
+  assert.equal(window.__deckTouch.contract, nav.version)
   assert.ok(Array.isArray(window.__deckTouch.errors))
 })
 
@@ -810,7 +804,3 @@ test('自定义 tab 选择器生效', () => {
   assert.equal(typeof nav.swipe, 'function')
   assert.ok(state.tabsSelector === '[data-tabs]')
 })
-
-const failed = results.filter(result => !result.ok)
-console.log(JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2))
-if (failed.length > 0) process.exit(1)

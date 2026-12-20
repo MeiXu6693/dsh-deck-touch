@@ -30,7 +30,7 @@
 
 ## 安装
 
-Deck 与其它 DSH 壳（走 npm）：
+Deck 已通过 Android Use 组合包提供 Touch，在插件页启用即可。其他独立 DSH 宿主可单独安装。
 
     dsh plugin add dsh-deck-touch
 
@@ -64,7 +64,7 @@ Deck 与其它 DSH 壳（走 npm）：
       },
     }
 
-- `browserBack: 'auto'`：检测到 `__dshNavigationBack` / `DeckShell` 等宿主返回契约时不接管；纯浏览器里接管。
+- `browserBack: 'auto'`：检测到 `__dshNavigationBack` / `DeckShellBridge.captureHorizontal` / Android WebView 等宿主返回契约时不接管；纯浏览器里接管。
 - `browserBack: 'off'`：完全不接管浏览器返回。
 - `browserBack: 'trap'`：强制接管（即使有宿主契约）。
 - 也可以在 `<html>` 上加 `data-deck-touch-gestures="off"` 关掉自持手势。
@@ -85,25 +85,12 @@ Deck 与其它 DSH 壳（走 npm）：
 
 控制台里：
 
-    window.__deckTouch.version      // '0.2.6'
+    window.__deckTouch.contract     // DeckShellNav 接口版本
     window.__deckTouch.capabilities // layout / sidebarRight / toast / browserBack
     window.__deckTouch.errors       // 最近的错误（最多 10 条）
 
-## 发版
-
-    npm version patch   # 或 minor / major，改 package.json 并打 tag
-    git push origin main --follow-tags
-
-推 tag 后 GitHub Actions 会跑测试、校验 tag 与 package.json 一致、发布 npm（带 provenance），并创建 GitHub Release。
-
-npm 账号开启 staged publishing 时，版本先进暂存队列，需要 2FA 批准：
-
-    npm stage list
-    npm stage approve <stage-id>
-
-在 npm 包设置里关掉 staged publishing 后即可全自动上线；npm 正在移除用绕过 2FA 的令牌直接发布的做法，推荐用 Trusted Publisher（OIDC），本仓库的 workflow 已按该方式配置。
 ## 开发
 
-    npm test
+使用 Node.js 和 npm 执行 `npm test`，覆盖浏览器与宿主返回、手势取消、卸载清理及打包内容。包版本见 [package.json](package.json)，检查和发布过程见 [.github/workflows](.github/workflows)。
 
 Apache-2.0

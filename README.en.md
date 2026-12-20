@@ -30,7 +30,7 @@ The top layer is resolved from DSH's own modal layer (`primitives.modalSelector`
 
 ## Install
 
-Deck and other DSH shells (npm):
+Deck ships Touch in the Android Use bundle. Enable it there. For a standalone DSH shell, run
 
     dsh plugin add dsh-deck-touch
 
@@ -64,7 +64,7 @@ Set before the page loads (host-injected script or plugin init):
       },
     }
 
-- `browserBack: 'auto'`: does not take over when `__dshNavigationBack` / `DeckShell` is present; takes over in a plain browser.
+- `browserBack: 'auto'`: does not take over when `__dshNavigationBack` / `DeckShellBridge.captureHorizontal` / Android WebView is present; takes over in a plain browser.
 - `browserBack: 'off'`: never take over browser back.
 - `browserBack: 'trap'`: always take over.
 - `<html data-deck-touch-gestures="off">` turns the plugin's own gestures off.
@@ -83,24 +83,12 @@ Custom tab strips without that semantic (for example a `nav` of plain buttons wi
 
 ## Debugging
 
-    window.__deckTouch.version      // '0.2.6'
+    window.__deckTouch.contract     // DeckShellNav API version
     window.__deckTouch.capabilities // layout / sidebarRight / toast / browserBack
     window.__deckTouch.errors       // recent errors (max 10)
 
-## Release
-
-    npm version patch   # or minor / major; updates package.json and tags
-    git push origin main --follow-tags
-
-The tag runs tests in GitHub Actions, checks the tag matches package.json, publishes to npm with provenance, and creates a GitHub Release.
-
-With staged publishing enabled, approve the staged version:
-
-    npm stage list
-    npm stage approve <stage-id>
-
 ## Development
 
-    npm test
+Run `npm test` with Node.js and npm. The tests exercise navigation in the browser and in a host, gesture cancellation, disposal and the contents of the npm package. The release version lives in [package.json](package.json). Workflows in [.github/workflows](.github/workflows) define validation and publication.
 
 Apache-2.0
