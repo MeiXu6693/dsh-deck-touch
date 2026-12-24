@@ -539,6 +539,18 @@ test('返回：主页面无遮挡时点击页面自己的返回控件', () => {
   assert.equal(state.backs[0].clicks, 1)
 })
 
+test('返回：紧凑插件详情使用无标签的原生返回按钮，列表复原后不重复点击', () => {
+  const { nav, state } = setup({ leftCollapsed: true, backs: [{}, {}] })
+  const [ordinary, listBack] = state.backs
+  let hiddenList = true
+  listBack.matches = selector => hiddenList && selector.includes('[data-mobile][hidden]')
+  assert.equal(nav.back(), 'handled')
+  hiddenList = false
+  assert.equal(nav.back(), 'none')
+  assert.equal(listBack.clicks, 1)
+  assert.equal(ordinary.clicks, 0)
+})
+
 test('滑动：模态打开时只操作模态，不切下层 tab、不收放下层侧栏', () => {
   const modal = modalSurface()
   const { nav, state } = setup({
