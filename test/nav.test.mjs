@@ -368,6 +368,24 @@ test('右滑：左栏折叠时用原生 layout 展开', () => {
   assert.equal(state.calls.layoutToggle, 1)
 })
 
+test('右滑：显式起手位置在右半区时不打开左栏，在左半区才打开', () => {
+  const right = setup({ leftCollapsed: true })
+  assert.equal(right.nav.swipe('right', { startX: 600 }), 'none')
+  assert.equal(right.state.calls.layoutToggle, 0)
+  const left = setup({ leftCollapsed: true })
+  assert.equal(left.nav.swipe('right', { startX: 100 }), 'handled')
+  assert.equal(left.state.calls.layoutToggle, 1)
+})
+
+test('左滑：显式起手位置在左半区时不打开右侧面板，在右半区才打开', () => {
+  const left = setup({ rightExpanded: false })
+  assert.equal(left.nav.swipe('left', { startX: 100 }), 'none')
+  assert.equal(left.state.calls.rightToggle, 0)
+  const right = setup({ rightExpanded: false })
+  assert.equal(right.nav.swipe('left', { startX: 600 }), 'handled')
+  assert.equal(right.state.calls.rightToggle, 1)
+})
+
 test('右滑：左栏已展开时先收起左栏', () => {
   const { nav, state } = setup({ leftCollapsed: false })
   assert.equal(nav.swipe('right'), 'handled')

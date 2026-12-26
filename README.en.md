@@ -7,7 +7,7 @@ Makes left/right swipes and the system back button follow the page hierarchy in 
 ## What it does
 
 - Navigation always acts on the topmost layer only: when a dialog, menu or drawer covers the page, it never operates the page tabs, back controls or sidebars underneath; when a sidebar is open, it never operates the page content covered by that sidebar.
-- Swipe: switch pages, switch settings sections; at the end of a tab strip, a right swipe opens the left sidebar and a left swipe opens the right panel. When either sidebar is already open, a swipe only closes that sidebar.
+- Swipe: switch pages, switch settings sections; at the end of a tab strip, sidebars open only when the swipe starts in the matching half: a right swipe from the left half opens the left sidebar (from the right half it does not), and a left swipe from the right half opens the right panel (from the left half it does not). When either sidebar is already open, a swipe only closes that sidebar.
 - Back: closes the topmost dialog, menu or drawer first, then the right panel and left sidebar, and only then the page's own back control; it leaves only when nothing is left to close.
 - In a browser with nothing left to close, the first back shows “Press back again to leave”; a second back uses the browser's native back.
 - Where the host has no gestures (a browser), the plugin handles touch swipes itself.
