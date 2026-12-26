@@ -252,9 +252,12 @@ test('pointerdown 把横向归属上报给 DeckShellBridge', () => {
   assert.deepEqual(calls, [true, false])
 })
 
-test('没有 DeckShellBridge 时不装横向归属上报', () => {
+test('没有 DeckShellBridge 时仍记录起手位置，但不要求横向归属上报', () => {
   const env = boot({ config: { browserBack: 'off' } })
-  assert.equal(env.listeners.has('doc:pointerdown'), false)
+  assert.equal(env.listeners.has('doc:pointerdown'), true)
+  assert.equal(env.window.DeckShellBridge, undefined)
+  env.fire('pointerdown', { isPrimary: true, pointerType: 'touch', clientX: 300, target: element() })
+  assert.equal(env.window.__deckTouch.errors.length, 0)
 })
 
 test('dispose 移除横向归属监听', () => {
@@ -304,6 +307,84 @@ test('左滑打开右侧面板', () => {
   const env = boot({ rightExpanded: false })
   gesture(env, element(), 300, 180)
   assert.equal(env.calls.rightToggle, 1)
+})
+
+test('右半区起手右滑不打开左侧栏', () => {
+  const env = boot({ leftCollapsed: true })
+  gesture(env, element(), 300, 370)
+  assert.equal(env.calls.layoutToggle, 0)
+})
+
+test('左半区起手左滑不打开右侧面板', () => {
+  const env = boot({ rightExpanded: false })
+  gesture(env, element(), 160, 80)
+  assert.equal(env.calls.rightToggle, 0)
+})
+
+test('半区分界：中线及右侧算右半区，左侧算左半区', () => {
+  const leftOpen = boot({ leftCollapsed: true })
+  gesture(leftOpen, element(), 199, 260)
+  assert.equal(leftOpen.calls.layoutToggle, 1)
+  const leftBlocked = boot({ leftCollapsed: true })
+  gesture(leftBlocked, element(), 200, 270)
+  assert.equal(leftBlocked.calls.layoutToggle, 0)
+  const rightOpen = boot({ rightExpanded: false })
+  gesture(rightOpen, element(), 200, 130)
+  assert.equal(rightOpen.calls.rightToggle, 1)
+  const rightBlocked = boot({ rightExpanded: false })
+  gesture(rightBlocked, element(), 199, 120)
+  assert.equal(rightBlocked.calls.rightToggle, 0)
+})
+
+test('起手半区不影响切 tab，只在到边后决定是否开侧栏', () => {
+  const left = element({ selected: true })
+  const right = element()
+  const env = boot({ tablist: tablist([left, right]), leftCollapsed: true })
+  gesture(env, element(), 300, 370)
+  assert.equal(left.clicks, 0)
+  assert.equal(right.clicks, 0)
+  assert.equal(env.calls.layoutToggle, 0)
+  const selectedLeft = element()
+  const selectedRight = element({ selected: true })
+  const env2 = boot({ tablist: tablist([selectedLeft, selectedRight]), leftCollapsed: true })
+  gesture(env2, element(), 300, 370)
+  assert.equal(selectedLeft.clicks, 1)
+  assert.equal(env2.calls.layoutToggle, 0)
+})
+
+test('侧栏已打开时任意半区起手的滑动仍可收起', () => {
+  const env = boot({ leftCollapsed: false })
+  gesture(env, element(), 300, 370)
+  assert.equal(env.calls.layoutToggle, 1)
+})
+
+test('原生宿主 swipe 用本次触摸 pointerdown 的起手位置判断半区', () => {
+  const env = boot({ bridge: { captureHorizontal() {} }, leftCollapsed: true, rightExpanded: false })
+  const down = x => env.fire('pointerdown', {
+    isPrimary: true, pointerType: 'touch', clientX: x, clientY: 200, target: element(),
+  })
+  down(300)
+  assert.equal(env.window.DeckShellNav.swipe('right'), 'none')
+  assert.equal(env.calls.layoutToggle, 0)
+  down(100)
+  assert.equal(env.window.DeckShellNav.swipe('left'), 'none')
+  assert.equal(env.calls.rightToggle, 0)
+  down(100)
+  assert.equal(env.window.DeckShellNav.swipe('right'), 'handled')
+  assert.equal(env.calls.layoutToggle, 1)
+  down(300)
+  assert.equal(env.window.DeckShellNav.swipe('left'), 'handled')
+  assert.equal(env.calls.rightToggle, 1)
+})
+
+test('鼠标点击不覆盖原生手势的起手位置；副指按下也忽略', () => {
+  const env = boot({ bridge: { captureHorizontal() {} }, leftCollapsed: true })
+  const nav = env.window.DeckShellNav
+  env.fire('pointerdown', { isPrimary: true, pointerType: 'touch', clientX: 300, clientY: 200, target: element() })
+  env.fire('pointerdown', { isPrimary: true, pointerType: 'mouse', clientX: 50, clientY: 200, target: element() })
+  env.fire('pointerdown', { isPrimary: false, pointerType: 'touch', clientX: 50, clientY: 200, target: element() })
+  assert.equal(nav.swipe('right'), 'none')
+  assert.equal(env.calls.layoutToggle, 0)
 })
 
 test('弹层打开时自持滑动不操作下层 tab 与侧栏', () => {
