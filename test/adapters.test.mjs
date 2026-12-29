@@ -546,3 +546,40 @@ test('DeckShellNav 暴露 capabilities 与 __deckTouch', () => {
   assert.equal(env.window.__deckTouch.config.browserBack, 'auto')
   assert.ok(Array.isArray(env.window.__deckTouch.errors))
 })
+
+test('空白输入框让出导航，编辑内容、附件和其他可编辑区域保留拖动', () => {
+  const claims = []
+  const env = boot({ bridge: { captureHorizontal(v) { claims.push(v) } }, leftCollapsed: true })
+  const editor = element()
+  editor.hasAttribute = name => name === 'data-composer-input'
+  editor.contains = () => false
+  editor.querySelector = () => null
+  editor.textContent = ''
+  const child = element()
+  child.parentElement = editor
+  child.closest = () => editor
+  const down = x => env.fire('pointerdown', {
+    isPrimary: true, pointerType: 'touch', clientX: x, clientY: 177, target: child,
+  })
+  for (const width of [384, 810]) {
+    env.window.innerWidth = width
+    down(width / 3)
+    assert.equal(claims.at(-1), false)
+    assert.equal(env.window.DeckShellNav.swipe('right'), 'handled')
+    down(0.7 * width)
+    assert.equal(env.window.DeckShellNav.swipe('right'), 'none')
+  }
+  assert.equal(env.calls.layoutToggle, 2)
+  editor.textContent = 'draft'
+  down(100)
+  editor.textContent = ''
+  editor.contains = () => true
+  down(100)
+  editor.contains = () => false
+  editor.querySelector = () => element()
+  down(100)
+  editor.querySelector = () => null
+  editor.hasAttribute = () => false
+  down(100)
+  assert.deepEqual(claims.slice(-4), [true, true, true, true])
+})
