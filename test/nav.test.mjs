@@ -316,6 +316,7 @@ function setup(options = {}) {
   const sandbox = { window, document, navigator, require: fakeRequire, Object, Array, JSON, console }
   vm.runInNewContext(source, sandbox, { filename: 'dsh-deck-touch/lib/client.js' })
   const ctx = {
+    get(name) { return services[name] },
     inject(deps, callback) {
       for (const name of deps) {
         const value = serviceTable[name]
@@ -510,6 +511,32 @@ test('设置确认弹窗打开时拦住分区滑动', () => {
   const { nav } = setup({ settings: buttons, settingsPrompt: true })
   assert.equal(nav.swipe('left'), 'none')
   assert.equal(buttons[1].clicks, 0)
+})
+
+test('侧栏主面板顶层返回使用 DSH 的默认工作区，聊天页和详情页不跳转', async () => {
+  const starts = []
+  let activePanelId = 'some-third-party-panel'
+  const services = {
+    layout: {
+      panelInfo: { getSnapshot: () => ({ activePanelId }) },
+      beginNavigation: () => new AbortController().signal,
+      toggleSidebar() {},
+    },
+    workspaces: { async initializeDefault() { return { workspaceId: 'renamed-default' } } },
+    uiWorkspace: { startSession(id) { starts.push(id) } },
+  }
+  const { nav } = setup({ services })
+  assert.equal(nav.back(), 'handled')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(starts, ['renamed-default'])
+  const detail = setup({ services, backs: [{ label: '返回插件列表' }] })
+  assert.equal(detail.nav.back(), 'handled')
+  assert.equal(detail.state.backs[0].clicks, 1)
+  assert.equal(nav.back(), 'handled')
+  activePanelId = null
+  assert.equal(nav.back(), 'none')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(starts, ['renamed-default'])
 })
 
 test('返回：有模态层时用原生 closeTopModal 关闭', () => {
