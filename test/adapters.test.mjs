@@ -136,7 +136,8 @@ function boot(options = {}) {
     if (spec === '@deepseek-ai/dsh-client-ui-primitives') return primitives
     throw new Error('unexpected require ' + spec)
   }
-  const sandbox = { window, document, navigator: { userAgent, language: 'zh-CN' }, require: fakeRequire, Object, Array, JSON, Math, String, console }
+  const navigator = { userAgent, language: 'zh-CN', maxTouchPoints: options.maxTouchPoints ?? 0 }
+  const sandbox = { window, document, navigator, require: fakeRequire, Object, Array, JSON, Math, String, console }
   vm.runInNewContext(source, sandbox, { filename: 'dsh-deck-touch/lib/client.js' })
   const serviceTable = { layout, sidebarRight }
   const ctx = {
@@ -181,6 +182,19 @@ test('没有宿主手势时自己接管滑动（右滑开左栏）', () => {
   assert.equal(env.listeners.has('doc:touchstart'), true)
   gesture(env, element(), 100, 170)
   assert.equal(env.calls.layoutToggle, 1)
+})
+
+test('有触点但没有 ontouchstart 属性的浏览器只接管触摸，仍尊重宿主和用户设置', () => {
+  const touch = { touch: false, maxTouchPoints: 1 }
+  const browser = boot(touch)
+  gesture(browser, element(), 100, 180)
+  assert.equal(browser.calls.layoutToggle, 1)
+  assert.equal(browser.listeners.has('doc:mousedown'), false)
+  for (const options of [
+    { touch: false },
+    { ...touch, config: { gestures: false } },
+    { ...touch, bridge: { captureHorizontal() {} } },
+  ]) assert.equal(boot(options).listeners.has('doc:touchstart'), false)
 })
 
 test('Deck 宿主拥有滑动和返回，即使 WebView 改写了 UA', () => {
@@ -293,6 +307,31 @@ test('滑杆上起手不触发导航', () => {
   const env = boot({ leftCollapsed: true })
   gesture(env, element({ blocked: true }), 100, 180)
   assert.equal(env.calls.layoutToggle, 0)
+})
+
+test('文本输入和选区拖动留在页面，普通按钮仍可起手导航', () => {
+  const claims = []
+  const host = boot({ bridge: { captureHorizontal(value) { claims.push(value) } } })
+  const browser = boot({})
+  const input = type => Object.assign(element({ tagName: 'INPUT' }), { type })
+  const editable = element()
+  editable.closest = selector => selector.includes('[contenteditable="plaintext-only"') ? editable : null
+  const fields = ['text', 'search', 'email', 'tel', 'url', 'password', 'number'].map(input)
+  fields.push(element({ tagName: 'TEXTAREA' }), editable)
+  for (const target of fields) {
+    host.fire('pointerdown', { isPrimary: true, target })
+    gesture(browser, target, 100, 180)
+    gesture(browser, target, 300, 220)
+  }
+  assert.deepEqual(claims, fields.map(() => true))
+  assert.equal(browser.calls.layoutToggle + browser.calls.rightToggle, 0)
+  for (const type of ['checkbox', 'radio', 'button']) {
+    const target = input(type)
+    host.fire('pointerdown', { isPrimary: true, target })
+    gesture(browser, target, 100, 180)
+    assert.equal(claims.at(-1), false)
+  }
+  assert.equal(browser.calls.layoutToggle, 3)
 })
 
 test('横向滚动容器里的拖动不触发导航', () => {
