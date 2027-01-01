@@ -8,6 +8,7 @@ Makes left/right swipes and the system back button follow the page hierarchy in 
 
 - Navigation always acts on the topmost layer only: when a dialog, menu or drawer covers the page, it never operates the page tabs, back controls or sidebars underneath; when a sidebar is open, it never operates the page content covered by that sidebar.
 - Swipe: switch pages, switch settings sections; at the end of a tab strip, sidebars open only when the swipe starts in the matching half: a right swipe from the left half opens the left sidebar (from the right half it does not), and a left swipe from the right half opens the right panel (from the left half it does not). When either sidebar is already open, a swipe only closes that sidebar.
+- Drag horizontally in a search field, text box or editor to move the cursor or select text. You can still swipe to navigate from an empty, unfocused message composer.
 - Back closes overlays and sidebars first, then follows the page’s own back action. At the root of a sidebar panel it starts a session in the default workspace. If that workspace was removed, DSH chooses the project. Back from a conversation keeps the usual exit behavior.
 - In a browser with nothing left to close, the first back shows “Press back again to leave”; a second back uses the browser's native back.
 - Where the host has no gestures (a browser), the plugin handles touch swipes itself.
